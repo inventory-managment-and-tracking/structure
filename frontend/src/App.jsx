@@ -30,8 +30,21 @@ export default function App() {
   const [user, setUser] = useState(JSON.parse(localStorage.getItem('user')) || null);
   const [activeTab, setActiveTab] = useState(() => {
     const savedUser = JSON.parse(localStorage.getItem('user'));
-    return savedUser?.role === 'sales' ? 'pos' : 'dashboard';
+    const isSalesUser = savedUser?.role === 'sales';
+    const fallback = isSalesUser ? 'pos' : 'dashboard';
+    // Restore the last section the user was on across refreshes.
+    const saved = localStorage.getItem('activeTab');
+    if (!saved) return fallback;
+    // Keep sales users out of sections they can't access.
+    const salesAllowed = ['pos', 'inventory', 'my-report', 'alerts'];
+    if (isSalesUser && !salesAllowed.includes(saved)) return fallback;
+    return saved;
   });
+
+  // Persist the active section so a page refresh stays where the user was.
+  useEffect(() => {
+    localStorage.setItem('activeTab', activeTab);
+  }, [activeTab]);
   const [refreshAlerts, setRefreshAlerts] = useState(0);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -57,6 +70,7 @@ export default function App() {
   const handleLogout = React.useCallback(() => {
     localStorage.removeItem('token');
     localStorage.removeItem('user');
+    localStorage.removeItem('activeTab');
     setToken('');
     setUser(null);
     setUsername('');
