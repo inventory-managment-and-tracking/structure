@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { Search, Plus, RefreshCw, Printer, Bluetooth, AlertTriangle, X, ArrowRightLeft, Pencil, Trash2 } from 'lucide-react';
+import { Search, Plus, RefreshCw, Printer, Bluetooth, AlertTriangle, X, ArrowRightLeft, Pencil, Trash2, Camera } from 'lucide-react';
 import { formatBirr } from '../utils/formatBirr';
 import { notifyInventoryChanged } from '../utils/inventoryEvents';
 import { printQrLabelViaBluetooth, testBlankFeedViaBluetooth } from '../utils/bluetoothPrinter';
@@ -39,6 +39,29 @@ function resizeImageToDataUrl(file) {
     };
     reader.readAsDataURL(file);
   });
+}
+
+// Capture the current frame of a live <video> element, scale it down to the
+// same max dimension used for picked files, and return a JPEG data URL.
+function captureVideoFrameToDataUrl(video) {
+  let width = video.videoWidth;
+  let height = video.videoHeight;
+  if (!width || !height) {
+    throw new Error('Camera is not ready yet');
+  }
+  if (width > height && width > MAX_IMAGE_DIMENSION) {
+    height = Math.round((height * MAX_IMAGE_DIMENSION) / width);
+    width = MAX_IMAGE_DIMENSION;
+  } else if (height > MAX_IMAGE_DIMENSION) {
+    width = Math.round((width * MAX_IMAGE_DIMENSION) / height);
+    height = MAX_IMAGE_DIMENSION;
+  }
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(video, 0, 0, width, height);
+  return canvas.toDataURL('image/jpeg', 0.8);
 }
 
 export default function ProductList({ token, userRole, addToCart }) {
@@ -98,6 +121,74 @@ export default function ProductList({ token, userRole, addToCart }) {
       setIsProcessingImage(false);
     }
   };
+
+  // ── Live camera capture (alternative to file upload) ───────────
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [cameraError, setCameraError] = useState('');
+  const [isCameraReady, setIsCameraReady] = useState(false);
+  const videoRef = useRef(null);
+  const streamRef = useRef(null);
+  const cameraSetterRef = useRef(null); // which form setter to apply the shot to
+
+  const openCamera = async (setter) => {
+    setCameraError('');
+    setImageError('');
+    setIsCameraReady(false);
+    cameraSetterRef.current = setter;
+    setCameraOpen(true);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'environment' },
+        audio: false,
+      });
+      streamRef.current = stream;
+      // The <video> mounts with the modal; wait a tick for the ref to exist.
+      await new Promise((r) => setTimeout(r, 50));
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        await videoRef.current.play().catch(() => {});
+      }
+    } catch (err) {
+      console.error('[CAMERA ERROR]', err);
+      setCameraError(
+        err.name === 'NotAllowedError'
+          ? 'Camera permission denied. Allow camera access and try again.'
+          : (err.message || 'Could not start the camera.')
+      );
+    }
+  };
+
+  const stopCameraStream = () => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    }
+    if (videoRef.current) videoRef.current.srcObject = null;
+  };
+
+  const closeCamera = () => {
+    stopCameraStream();
+    setCameraOpen(false);
+    setIsCameraReady(false);
+    setCameraError('');
+    cameraSetterRef.current = null;
+  };
+
+  const capturePhoto = () => {
+    const video = videoRef.current;
+    const setter = cameraSetterRef.current;
+    if (!video || !setter) return;
+    try {
+      const dataUrl = captureVideoFrameToDataUrl(video);
+      setter((prev) => ({ ...prev, image_url: dataUrl }));
+      closeCamera();
+    } catch (err) {
+      setCameraError(err.message || 'Could not capture photo');
+    }
+  };
+
+  // Ensure the camera is released if the component unmounts while open.
+  useEffect(() => stopCameraStream, []);
 
   const [adjustData, setAdjustData] = useState({
     quantity_change: '',
@@ -815,18 +906,28 @@ ${labelsHtml}
             : <span>No image</span>}
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-          <label className="btn-secondary" style={{ cursor: 'pointer', fontSize: '12px', padding: '6px 12px' }}>
-            {form.image_url ? 'Change image' : 'Upload image'}
-            <input
-              type="file"
-              accept="image/*"
-              style={{ display: 'none' }}
-              onChange={(e) => {
-                handleImagePick(e.target.files?.[0], setter);
-                e.target.value = '';
-              }}
-            />
-          </label>
+          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+            <label className="btn-secondary" style={{ cursor: 'pointer', fontSize: '12px', padding: '6px 12px' }}>
+              {form.image_url ? 'Change image' : 'Upload image'}
+              <input
+                type="file"
+                accept="image/*"
+                style={{ display: 'none' }}
+                onChange={(e) => {
+                  handleImagePick(e.target.files?.[0], setter);
+                  e.target.value = '';
+                }}
+              />
+            </label>
+            <button
+              type="button"
+              className="btn-secondary"
+              style={{ cursor: 'pointer', fontSize: '12px', padding: '6px 12px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+              onClick={() => openCamera(setter)}
+            >
+              <Camera size={14} /> Use camera
+            </button>
+          </div>
           {form.image_url && (
             <button
               type="button"
@@ -1297,6 +1398,66 @@ ${labelsHtml}
                 disabled={isAdding} onClick={handleAddProduct}>
                 {isAdding ? 'Registering...' : 'Register Product'}
               </button>
+            </div>
+          </div>
+        </div>
+      , document.body)}
+
+      {/* Camera capture modal — live preview + take picture */}
+      {cameraOpen && createPortal(
+        <div className="modal-overlay" style={{ zIndex: 1100 }}>
+          <div className="modal-content bg-glass" style={{ maxWidth: '520px' }}>
+            <div className="modal-header">
+              <h3 style={{ fontSize: '18px' }}>Take Product Photo</h3>
+              <button onClick={closeCamera} className="modal-close-btn"><X size={18} /></button>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+              <div style={{
+                position: 'relative', width: '100%', borderRadius: '14px',
+                overflow: 'hidden', background: '#000', aspectRatio: '4 / 3',
+                border: '2px solid var(--border-color)'
+              }}>
+                <video
+                  ref={videoRef}
+                  playsInline
+                  muted
+                  onCanPlay={() => setIsCameraReady(true)}
+                  style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                />
+                {!isCameraReady && !cameraError && (
+                  <div style={{
+                    position: 'absolute', inset: 0, display: 'flex',
+                    flexDirection: 'column', justifyContent: 'center', alignItems: 'center',
+                    color: 'var(--text-dim)', textAlign: 'center', padding: '20px'
+                  }}>
+                    <Camera size={44} style={{ opacity: 0.5, marginBottom: '10px' }} />
+                    <span style={{ fontSize: '13px' }}>Starting camera…</span>
+                  </div>
+                )}
+              </div>
+
+              {cameraError && (
+                <div style={{ display: 'flex', gap: '8px', alignItems: 'center', color: 'var(--danger-color)', fontSize: '12px', background: 'var(--danger-glow)', padding: '10px 14px', borderRadius: '6px' }}>
+                  <AlertTriangle size={14} style={{ flexShrink: 0 }} />
+                  <span>{cameraError}</span>
+                </div>
+              )}
+
+              <div style={{ display: 'flex', gap: '10px' }}>
+                <button
+                  type="button"
+                  className="submit-btn"
+                  style={{ flex: 1, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}
+                  onClick={capturePhoto}
+                  disabled={!isCameraReady || !!cameraError}
+                >
+                  <Camera size={16} /> Capture
+                </button>
+                <button type="button" className="btn-secondary" style={{ flex: '0 0 auto', padding: '10px 18px' }} onClick={closeCamera}>
+                  Cancel
+                </button>
+              </div>
             </div>
           </div>
         </div>
