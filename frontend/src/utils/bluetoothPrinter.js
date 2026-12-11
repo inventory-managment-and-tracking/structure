@@ -91,8 +91,9 @@ function canvasToRaster(canvas, { bandRows } = {}) {
         if (pixelX >= width) continue;
         const idx = (y * width + pixelX) * 4;
         const gray = 0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2];
-        // Calibrated threshold of 225 captures all font edges and solidifies QR modules without blobbing
-        if (gray < 225) byte |= (1 << (7 - bit));
+        // Threshold 232 darkens font edges and solidifies QR modules for a
+        // bolder thermal print, while staying below the point where QR blobs.
+        if (gray < 232) byte |= (1 << (7 - bit));
       }
       bitmap.push(byte);
     }
@@ -123,31 +124,24 @@ function nativeQrCommands(text) {
   ];
 }
 
-function textBlockRaster({ sku, name, category }, rasterOpts) {
+function textBlockRaster({ sku, name }, rasterOpts) {
   const measure = document.createElement('canvas').getContext('2d');
   if (!measure) throw new Error('Canvas 2D context not available');
 
   const skuSize = cssPx(13);
-  const catSize = cssPx(9);
   const nameSize = cssPx(11);
   const skuLineH = Math.round(skuSize * 1.2);
-  const catLineH = Math.round(catSize * 1.2);
   const nameLineH = Math.round(nameSize * 1.2);
 
   measure.font = `800 ${skuSize}px ${LABEL_FONT}`;
   const skuLines = wrapText(measure, sku, HEAD_WIDTH, true);
 
-  const catText = String(category || '').trim();
-  measure.font = `700 ${catSize}px ${LABEL_FONT}`;
-  const catLines = catText ? wrapText(measure, catText, HEAD_WIDTH, false).slice(0, 1) : [];
-
   measure.font = `600 ${nameSize}px ${LABEL_FONT}`;
   const nameLines = wrapText(measure, name, HEAD_WIDTH, false);
 
   const gapAfterQr = 5;
-  const beforeCat = catLines.length ? cssPx(1) : 0;
   const beforeName = cssPx(1);
-  const height = gapAfterQr + (skuLines.length * skuLineH) + beforeCat + (catLines.length * catLineH) + beforeName + (nameLines.length * nameLineH);
+  const height = gapAfterQr + (skuLines.length * skuLineH) + beforeName + (nameLines.length * nameLineH);
 
   const canvas = document.createElement('canvas');
   canvas.width = HEAD_WIDTH;
@@ -168,16 +162,6 @@ function textBlockRaster({ sku, name, category }, rasterOpts) {
     y += skuLineH;
   }
 
-  if (catLines.length) {
-    y += beforeCat;
-    ctx.fillStyle = '#333333';
-    ctx.font = `700 ${catSize}px ${LABEL_FONT}`;
-    for (const line of catLines) {
-      ctx.fillText(line, HEAD_WIDTH / 2, y);
-      y += catLineH;
-    }
-  }
-
   y += beforeName;
   ctx.fillStyle = '#000000';
   ctx.font = `600 ${nameSize}px ${LABEL_FONT}`;
@@ -187,6 +171,42 @@ function textBlockRaster({ sku, name, category }, rasterOpts) {
   }
 
   return canvasToRaster(canvas, rasterOpts);
+}
+
+/**
+ * Light morphological dilation of the dark pixels inside a rectangular region.
+ * Uses a 4-neighbour "plus" kernel (no diagonal growth), so each dark module
+ * thickens by only 1 dot up/down/left/right — just enough to print solid and
+ * stay scannable through thermal fuzz, without going heavy/blobby.
+ * Only the QR region is dilated — the text is left thin on purpose.
+ */
+function dilateDarkRegion(ctx, x, y, w, h) {
+  const img = ctx.getImageData(x, y, w, h);
+  const src = img.data;
+  const out = new Uint8ClampedArray(src);
+
+  const isDark = (px, py) => {
+    if (px < 0 || py < 0 || px >= w || py >= h) return false;
+    const i = (py * w + px) * 4;
+    const gray = 0.299 * src[i] + 0.587 * src[i + 1] + 0.114 * src[i + 2];
+    return gray < 160;
+  };
+
+  // Plus-shaped neighbourhood: self + 4 orthogonal neighbours only.
+  const NEIGHBOURS = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]];
+
+  for (let py = 0; py < h; py++) {
+    for (let px = 0; px < w; px++) {
+      const dark = NEIGHBOURS.some(([dx, dy]) => isDark(px + dx, py + dy));
+      if (dark) {
+        const i = (py * w + px) * 4;
+        out[i] = out[i + 1] = out[i + 2] = 0;
+        out[i + 3] = 255;
+      }
+    }
+  }
+
+  ctx.putImageData(new ImageData(out, w, h), x, y);
 }
 
 function loadImage(src) {
@@ -201,8 +221,8 @@ function loadImage(src) {
 
 /**
  * Renders a 50mm x 25mm label in side-by-side layout:
- * Left: 20x20mm QR Code
- * Right: SKU (top, pushed up ~1mm) -> Category (middle) -> Product Name (under category)
+ * Left: ~19.5mm QR Code
+ * Right (one per line): SKU -> Product Name -> Color -> Size
  */
 async function sideBySideLabelRaster({ sku, name, category, size, color, qrImage }, rasterOpts) {
   const CANVAS_W = 384;
@@ -217,135 +237,136 @@ async function sideBySideLabelRaster({ sku, name, category, size, color, qrImage
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
 
-  // Left: 148x148 dots (18.5mm x 18.5mm), centered vertically on the 200-dot canvas
-  const qrSize = 148;
-  const qrX = 14;
-  const qrY = 22; // Centered vertically in 200-dot canvas with ~2.75mm top/bottom margins
+  // Left: 156x156 dots (~19.5mm), centered vertically on the 200-dot canvas.
+  // A larger QR prints with more, bolder modules — easier for scanners to read.
+  const qrSize = 156;
+  const qrX = 12;
+  const qrY = 22; // (200 - 156) / 2 ≈ 22 — even top/bottom margins
 
   if (qrImage) {
     try {
       ctx.imageSmoothingEnabled = false;
       const qrImg = await loadImage(qrImage);
       ctx.drawImage(qrImg, qrX, qrY, qrSize, qrSize);
+      // Lightly thicken each dark module so the code prints solid and stays
+      // scannable despite thermal fuzz, without going blobby. A small margin
+      // is included so edge modules dilate without touching the text column.
+      dilateDarkRegion(ctx, qrX - 2, qrY - 2, qrSize + 4, qrSize + 4);
     } catch (e) {
       console.warn('Could not load QR image on canvas:', e);
     }
   }
 
-  // Right: SKU, Category, Product Name & Size/Color
-  const textX = 172;
-  const maxTextW = CANVAS_W - textX - 8; // ~204 dots wide
+  // Light base weight — the text is kept thin on purpose (unlike the QR, which
+  // is dilated). Larger sizes + wide letter spacing keep it legible instead of
+  // boldness, so it doesn't smear into a fuzzy blob on the thermal head.
+  const WEIGHT = 500;
+
+  // Wide letter spacing between characters, e.g. "C  L  T  -  1  2".
+  const LS_WIDE = '5px';   // SKU, color, size (short strings)
+  const LS_NAME = '2px';   // product name (can be long)
+  const setLS = (value) => { if ('letterSpacing' in ctx) ctx.letterSpacing = value; };
+
+  // Single thin fill pass — no stroke overprint, so glyphs stay light-weight.
+  const drawBold = (line, x, y) => {
+    ctx.fillStyle = '#000000';
+    ctx.fillText(line, x, y);
+  };
+
+  // Right column: SKU, Name, Color, Size (one per line).
+  const textX = 176;
+  const maxTextW = CANVAS_W - textX - 8; // ~200 dots wide
 
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
 
-  // 1. Auto-fit SKU on a single line so it NEVER wraps or cuts off (bold 18px 900 weight like CK)
-  let skuSize = 18;
-  if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
-  ctx.font = `900 ${skuSize}px ${LABEL_FONT}`;
-  while (skuSize > 12 && ctx.measureText(sku).width > maxTextW) {
+  // 1. SKU — auto-fit to a single line so it never wraps or cuts off.
+  let skuSize = 21;
+  setLS(LS_WIDE);
+  ctx.font = `${WEIGHT} ${skuSize}px ${LABEL_FONT}`;
+  while (skuSize > 11 && ctx.measureText(sku).width > maxTextW) {
     skuSize -= 1;
-    ctx.font = `900 ${skuSize}px ${LABEL_FONT}`;
+    ctx.font = `${WEIGHT} ${skuSize}px ${LABEL_FONT}`;
   }
-  const skuLineH = skuSize + 3;
-  const skuLines = [sku]; // Single line guaranteed
+  const skuLineH = skuSize + 5;
 
-  // 2. Category (uppercase, prominent 17px 900 extra-bold like CK)
-  const catText = String(category || '').trim().toUpperCase();
-  let catLines = [];
-  let catSize = 17;
-  if (catText) {
-    if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
-    ctx.font = `900 ${catSize}px ${LABEL_FONT}`;
-    while (catSize > 12 && ctx.measureText(catText).width > maxTextW) {
-      catSize -= 1;
-      ctx.font = `900 ${catSize}px ${LABEL_FONT}`;
-    }
-    catLines = [catText];
-  }
-  const catLineH = catSize + 3;
-
-  // 3. Product Name (prominent 22px 900 extra-bold — bold & readable)
-  let nameSize = 22;
-  if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
-  ctx.font = `900 ${nameSize}px ${LABEL_FONT}`;
+  // 2. Product Name — largest, up to two lines.
+  let nameSize = 24;
+  setLS(LS_NAME);
+  ctx.font = `${WEIGHT} ${nameSize}px ${LABEL_FONT}`;
   let nameLines = wrapText(ctx, name, maxTextW, false);
   while (nameLines.length > 2 && nameSize > 15) {
     nameSize -= 2;
-    ctx.font = `900 ${nameSize}px ${LABEL_FONT}`;
+    ctx.font = `${WEIGHT} ${nameSize}px ${LABEL_FONT}`;
     nameLines = wrapText(ctx, name, maxTextW, false);
   }
-  const nameLineH = nameSize + 3;
+  const nameLineH = nameSize + 5;
 
-  // 4. Size & Color (under Product Name: uppercase 17px 900 extra-bold like CK, e.g. "M • BLACK")
-  const metaParts = [];
-  if (size && String(size).trim() && String(size).trim() !== '—') {
-    metaParts.push(String(size).trim().toUpperCase());
-  }
-  if (color && String(color).trim() && String(color).trim() !== '—') {
-    metaParts.push(String(color).trim().toUpperCase());
-  }
-  const metaText = metaParts.join(' • ');
-  let metaLines = [];
-  let metaSize = 17;
-  if (metaText) {
-    if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
-    ctx.font = `900 ${metaSize}px ${LABEL_FONT}`;
-    while (metaSize > 11 && ctx.measureText(metaText).width > maxTextW) {
-      metaSize -= 1;
-      ctx.font = `900 ${metaSize}px ${LABEL_FONT}`;
-    }
-    metaLines = [metaText];
-  }
-  const metaLineH = metaSize + 3;
-
-  // Spacing between lines: 6 dots gives comfortable vertical separation
-  const gap = 6;
-
-  // Start text at y = 36: comfortably down ~4.5mm from top edge so it never spills over top perforation
-  let textY = 36;
-
-  // Draw SKU (extra-bold 900 like CK)
-  ctx.fillStyle = '#000000';
-  if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
-  ctx.font = `900 ${skuSize}px ${LABEL_FONT}`;
-  for (const line of skuLines) {
-    ctx.fillText(line, textX, textY);
-    textY += skuLineH;
-  }
-
-  // Draw Category (extra-bold 900 like CK)
-  if (catLines.length > 0) {
-    textY += gap;
-    ctx.fillStyle = '#000000';
-    if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
-    ctx.font = `900 ${catSize}px ${LABEL_FONT}`;
-    for (const line of catLines) {
-      ctx.fillText(line, textX, textY);
-      textY += catLineH;
+  // 3. Color — its own line (uppercase, spaced).
+  const colorText = String(color || '').trim().toUpperCase();
+  let colorSize = 20;
+  if (colorText && colorText !== '—') {
+    setLS(LS_WIDE);
+    ctx.font = `${WEIGHT} ${colorSize}px ${LABEL_FONT}`;
+    while (colorSize > 11 && ctx.measureText(colorText).width > maxTextW) {
+      colorSize -= 1;
+      ctx.font = `${WEIGHT} ${colorSize}px ${LABEL_FONT}`;
     }
   }
+  const colorLineH = colorSize + 5;
+  const hasColor = !!(colorText && colorText !== '—');
 
-  // Draw Product Name (extra-bold 900 like CK)
+  // 4. Size — its own line (uppercase, spaced, e.g. "L", "M", "EU 42").
+  const sizeText = String(size || '').trim().toUpperCase();
+  let sizeSize = 20;
+  if (sizeText && sizeText !== '—') {
+    setLS(LS_WIDE);
+    ctx.font = `${WEIGHT} ${sizeSize}px ${LABEL_FONT}`;
+    while (sizeSize > 11 && ctx.measureText(sizeText).width > maxTextW) {
+      sizeSize -= 1;
+      ctx.font = `${WEIGHT} ${sizeSize}px ${LABEL_FONT}`;
+    }
+  }
+  const sizeLineH = sizeSize + 5;
+  const hasSize = !!(sizeText && sizeText !== '—');
+
+  // Vertical spacing between the SKU / name / color / size blocks.
+  const gap = 9;
+
+  // Start ~4mm down from the top edge so text never spills over the perforation.
+  let textY = 32;
+
+  // Draw SKU
+  setLS(LS_WIDE);
+  ctx.font = `${WEIGHT} ${skuSize}px ${LABEL_FONT}`;
+  drawBold(sku, textX, textY);
+  textY += skuLineH;
+
+  // Draw Product Name
   textY += gap;
-  ctx.fillStyle = '#000000';
-  if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
-  ctx.font = `900 ${nameSize}px ${LABEL_FONT}`;
+  setLS(LS_NAME);
+  ctx.font = `${WEIGHT} ${nameSize}px ${LABEL_FONT}`;
   for (const line of nameLines) {
-    ctx.fillText(line, textX, textY);
+    drawBold(line, textX, textY);
     textY += nameLineH;
   }
 
-  // Draw Size & Color (extra-bold 900 like CK)
-  if (metaLines.length > 0) {
+  // Draw Color
+  if (hasColor) {
     textY += gap;
-    ctx.fillStyle = '#000000';
-    if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
-    ctx.font = `900 ${metaSize}px ${LABEL_FONT}`;
-    for (const line of metaLines) {
-      ctx.fillText(line, textX, textY);
-      textY += metaLineH;
-    }
+    setLS(LS_WIDE);
+    ctx.font = `${WEIGHT} ${colorSize}px ${LABEL_FONT}`;
+    drawBold(colorText, textX, textY);
+    textY += colorLineH;
+  }
+
+  // Draw Size
+  if (hasSize) {
+    textY += gap;
+    setLS(LS_WIDE);
+    ctx.font = `${WEIGHT} ${sizeSize}px ${LABEL_FONT}`;
+    drawBold(sizeText, textX, textY);
+    textY += sizeLineH;
   }
 
   return canvasToRaster(canvas, rasterOpts);
@@ -406,7 +427,7 @@ export async function buildSingleLabelParts({ sku, name, category, size, color, 
   }
 
   return {
-    raster: [...header, ...nativeQrCommands(sku), ...textBlockRaster({ sku, name, category }, rasterOpts)],
+    raster: [...header, ...nativeQrCommands(sku), ...textBlockRaster({ sku, name }, rasterOpts)],
     gap,
   };
 }

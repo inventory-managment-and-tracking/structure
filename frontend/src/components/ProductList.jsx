@@ -743,11 +743,6 @@ export default function ProductList({ token, userRole, addToCart }) {
     const frameWindow = iframe.contentWindow;
     const doc = iframe.contentDocument || frameWindow.document;
 
-    const catText = activeProduct.category_name || activeProduct.category || '';
-    const categoryHtml = catText
-      ? `<div class="prod-cat">${catText}</div>`
-      : '';
-
     const metaParts = [];
     if (activeProduct.size && String(activeProduct.size).trim() && String(activeProduct.size).trim() !== '—') {
       metaParts.push(String(activeProduct.size).trim());
@@ -764,7 +759,6 @@ export default function ProductList({ token, userRole, addToCart }) {
     <img src="${generatedQr}" class="qr-img" alt="QR" />
     <div class="text-col">
       <div class="sku-code">${activeProduct.sku}</div>
-      ${categoryHtml}
       <div class="prod-name">${activeProduct.name}</div>
       ${metaHtml}
     </div>
@@ -1809,16 +1803,15 @@ ${labelsHtml}
               </div>
               <div style={{ textAlign: 'left', overflow: 'hidden', flex: 1, paddingTop: '1px' }}>
                 <div style={{ fontSize: '14px', fontWeight: '900', color: '#000000', letterSpacing: '0.3px', whiteSpace: 'nowrap' }}>{activeProduct.sku}</div>
-                {(activeProduct.category_name || activeProduct.category) && (
-                  <div style={{ fontSize: '11px', fontWeight: '700', color: '#444444', textTransform: 'uppercase', letterSpacing: '0.4px', marginTop: '2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    {activeProduct.category_name || activeProduct.category}
+                <div style={{ fontSize: '15px', fontWeight: '800', color: '#000000', marginTop: '3px', wordBreak: 'break-word', lineHeight: '1.2' }}>{activeProduct.name}</div>
+                {activeProduct.color && String(activeProduct.color).trim() && String(activeProduct.color).trim() !== '—' && (
+                  <div style={{ fontSize: '11.5px', fontWeight: '700', color: '#222222', marginTop: '2px', textTransform: 'uppercase', letterSpacing: '0.4px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {String(activeProduct.color).trim()}
                   </div>
                 )}
-                <div style={{ fontSize: '15px', fontWeight: '800', color: '#000000', marginTop: '3px', wordBreak: 'break-word', lineHeight: '1.2' }}>{activeProduct.name}</div>
-                {((activeProduct.size && String(activeProduct.size).trim() && String(activeProduct.size).trim() !== '—') ||
-                  (activeProduct.color && String(activeProduct.color).trim() && String(activeProduct.color).trim() !== '—')) && (
-                  <div style={{ fontSize: '11.5px', fontWeight: '700', color: '#222222', marginTop: '2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    {[activeProduct.size, activeProduct.color].filter((v) => v && String(v).trim() && String(v).trim() !== '—').join(' • ')}
+                {activeProduct.size && String(activeProduct.size).trim() && String(activeProduct.size).trim() !== '—' && (
+                  <div style={{ fontSize: '11.5px', fontWeight: '700', color: '#222222', marginTop: '2px', textTransform: 'uppercase', letterSpacing: '0.4px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {String(activeProduct.size).trim()}
                   </div>
                 )}
                 <div style={{ fontSize: '9px', color: '#777777', marginTop: '4px', fontStyle: 'italic' }}>50 × 25 mm Sticker</div>
