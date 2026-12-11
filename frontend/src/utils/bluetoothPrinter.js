@@ -96,10 +96,11 @@ function canvasToRaster(canvas, { bandRows } = {}) {
         if (pixelX >= width) continue;
         const idx = (y * width + pixelX) * 4;
         const gray = 0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2];
-        // Threshold 235 captures faint anti-aliased font edges so text prints solid
-        // and bold. The QR is rendered as pure black/white squares, so a high
-        // threshold darkens the text without blobbing the QR modules.
-        if (gray < 235) byte |= (1 << (7 - bit));
+        // Threshold 248 captures almost every anti-aliased font edge so text prints
+        // thick, solid and jet-black. The QR is rendered as pure black (0) / white
+        // (255) squares, so even this high threshold darkens the text and fills
+        // stroke edges without blobbing the QR modules.
+        if (gray < 248) byte |= (1 << (7 - bit));
       }
       bitmap.push(byte);
     }
@@ -141,14 +142,14 @@ function textBlockRaster({ sku, name, category }, rasterOpts) {
   const catLineH = Math.round(catSize * 1.2);
   const nameLineH = Math.round(nameSize * 1.2);
 
-  measure.font = `800 ${skuSize}px ${LABEL_FONT}`;
+  measure.font = `900 ${skuSize}px ${LABEL_FONT}`;
   const skuLines = wrapText(measure, sku, HEAD_WIDTH, true);
 
   const catText = String(category || '').trim();
-  measure.font = `700 ${catSize}px ${LABEL_FONT}`;
+  measure.font = `800 ${catSize}px ${LABEL_FONT}`;
   const catLines = catText ? wrapText(measure, catText, HEAD_WIDTH, false).slice(0, 1) : [];
 
-  measure.font = `600 ${nameSize}px ${LABEL_FONT}`;
+  measure.font = `800 ${nameSize}px ${LABEL_FONT}`;
   const nameLines = wrapText(measure, name, HEAD_WIDTH, false);
 
   const gapAfterQr = 5;
@@ -168,30 +169,34 @@ function textBlockRaster({ sku, name, category }, rasterOpts) {
   ctx.textBaseline = 'top';
 
   ctx.fillStyle = '#000000';
-  ctx.font = `800 ${skuSize}px ${LABEL_FONT}`;
+  ctx.font = `900 ${skuSize}px ${LABEL_FONT}`;
+  if ('letterSpacing' in ctx) ctx.letterSpacing = '3px';
   let y = gapAfterQr;
   for (const line of skuLines) {
-    ctx.fillText(line, HEAD_WIDTH / 2, y);
+    boldText(ctx, line, HEAD_WIDTH / 2, y);
     y += skuLineH;
   }
 
   if (catLines.length) {
     y += beforeCat;
-    ctx.fillStyle = '#333333';
-    ctx.font = `700 ${catSize}px ${LABEL_FONT}`;
+    ctx.fillStyle = '#000000';
+    ctx.font = `800 ${catSize}px ${LABEL_FONT}`;
+    if ('letterSpacing' in ctx) ctx.letterSpacing = '2px';
     for (const line of catLines) {
-      ctx.fillText(line, HEAD_WIDTH / 2, y);
+      boldText(ctx, line, HEAD_WIDTH / 2, y);
       y += catLineH;
     }
   }
 
   y += beforeName;
   ctx.fillStyle = '#000000';
-  ctx.font = `600 ${nameSize}px ${LABEL_FONT}`;
+  ctx.font = `800 ${nameSize}px ${LABEL_FONT}`;
+  if ('letterSpacing' in ctx) ctx.letterSpacing = '2px';
   for (const line of nameLines) {
-    ctx.fillText(line, HEAD_WIDTH / 2, y);
+    boldText(ctx, line, HEAD_WIDTH / 2, y);
     y += nameLineH;
   }
+  if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
 
   return canvasToRaster(canvas, rasterOpts);
 }
@@ -212,11 +217,14 @@ function loadImage(src) {
  *   - Size & Color stacked to the right of the QR, vertically centred on it
  *   - SKU on its own line under the QR
  */
-// Draw text with a faux-bold double strike so thin strokes survive the
-// black/white threshold and print solid instead of faint on thermal paper.
+// Draw text with a faux-bold quad strike so thin strokes survive the
+// black/white threshold and print solid, thick and dark instead of faint on
+// thermal paper. The four passes thicken every glyph on both axes.
 function boldText(ctx, text, x, y) {
   ctx.fillText(text, x, y);
-  ctx.fillText(text, x + 0.7, y); // second pass thickens each stroke
+  ctx.fillText(text, x + 0.8, y);       // thicken horizontally
+  ctx.fillText(text, x, y + 0.7);       // thicken vertically
+  ctx.fillText(text, x + 0.8, y + 0.7); // fill the diagonal corner
 }
 
 // Fit one field to the column: start at startSize and shrink until it fits in
@@ -244,7 +252,13 @@ function drawLines(ctx, lines, x, startY, gap) {
   for (const l of lines) {
     ctx.font = `${l.weight} ${l.size}px ${LABEL_FONT}`;
     if ('letterSpacing' in ctx) ctx.letterSpacing = `${l.spacing || 0}px`;
-    boldText(ctx, l.text, x, y);
+    // `light` lines (name, color) draw in a single pass for thinner strokes;
+    // the rest use the faux-bold quad strike.
+    if (l.light) {
+      ctx.fillText(l.text, x, y);
+    } else {
+      boldText(ctx, l.text, x, y);
+    }
     y += l.size + gap;
   }
   if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
@@ -279,25 +293,26 @@ function drawQrCell(ctx, cellX, cellW, { sku, sizeText, colorText, name, qrImg }
   ctx.fillStyle = '#000000';
   if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
 
-  const gap = 3;
+  const gap = 5; // more vertical breathing room between stacked lines
 
   // Right of the QR, vertically centred on it: SKU (top, large, spaced) with a
   // clear gap before SIZE below it.
   const rX = qrX + qrSize + 7;
   const rMaxW = cellX + cellW - pad - rX;
-  const rightGap = 12; // extra breathing room between SKU and size
+  const rightGap = 13; // extra breathing room between SKU and size
   const rightLines = [];
-  rightLines.push(...fitField(ctx, sku, 900, 19, 12, rMaxW, 1, 2));
-  if (sizeText) rightLines.push(...fitField(ctx, sizeText, 900, 24, 13, rMaxW, 1, 0));
+  rightLines.push(...fitField(ctx, sku, 900, 19, 12, rMaxW, 1, 3));
+  if (sizeText) rightLines.push(...fitField(ctx, sizeText, 900, 24, 13, rMaxW, 1, 2));
   const rightH = blockHeight(rightLines, rightGap);
   drawLines(ctx, rightLines, rX, qrY + Math.max(0, (qrSize - rightH) / 2), rightGap);
 
   // Under the QR (aligned to its left edge): product name then color, with
-  // doubled letter-spacing for legibility.
+  // wider letter-spacing for legibility.
   const bMaxW = cellW - pad * 2;
   const bottomLines = [];
-  if (name) bottomLines.push(...fitField(ctx, name, 900, 23, 13, bMaxW, 2, 3));
-  if (colorText) bottomLines.push(...fitField(ctx, colorText, 900, 19, 11, bMaxW, 1, 3));
+  // Name and color print thinner: lighter weight + single-pass draw (light:true).
+  if (name) bottomLines.push(...fitField(ctx, name, 500, 23, 13, bMaxW, 2, 4).map((l) => ({ ...l, light: true })));
+  if (colorText) bottomLines.push(...fitField(ctx, colorText, 500, 19, 11, bMaxW, 1, 4).map((l) => ({ ...l, light: true })));
   drawLines(ctx, bottomLines, qrX, qrY + qrSize + 6, gap);
 }
 
@@ -369,7 +384,7 @@ export async function buildSingleLabelParts({ sku, name, category, size, color, 
   const ios = isIOS();
   const header = [
     0x1B, 0x40,             // ESC @: initialize printer
-    0x1B, 0x37, 7, 240, 40, // ESC 7: max thermal density for jet-black
+    0x1B, 0x37, 7, 255, 30, // ESC 7: max heating dots + max heating time (255) + tight interval for the darkest, boldest print
     0x1B, 0x61, 0x01,       // ESC a 1: center alignment
   ];
 
