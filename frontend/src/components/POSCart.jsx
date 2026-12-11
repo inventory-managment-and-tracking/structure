@@ -377,9 +377,14 @@ export default function POSCart({
                     <div className="cart-item-meta">
                       <div className="cart-item-name" title={item.name}>{item.name}</div>
                       <div className="cart-item-sku mono">{item.sku}</div>
-                      {item.size && String(item.size).trim() && String(item.size).trim() !== '—' && (
-                        <span className="cart-item-size-pill">Size: {item.size}</span>
-                      )}
+                      <div className="cart-item-attr-row">
+                        {item.size && String(item.size).trim() && String(item.size).trim() !== '—' && (
+                          <span className="cart-item-size-pill">Size: {item.size}</span>
+                        )}
+                        {item.color && String(item.color).trim() && String(item.color).trim() !== '—' && (
+                          <span className="cart-item-size-pill">Color: {item.color}</span>
+                        )}
+                      </div>
                       {isDiscounted(item) && (
                         <span className="discount-sale-badge cart-discount-badge">
                           <Tag size={10} /> Below catalog price

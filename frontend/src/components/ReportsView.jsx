@@ -139,7 +139,6 @@ export default function ReportsView({ token, userRole }) {
   // Pre-process stock valuation charts
   const valuationChartData = stockValuation?.items?.slice(0, 8).map(item => ({
     name: item.name.length > 15 ? item.name.substring(0, 15) + '...' : item.name,
-    costValue: parseFloat(item.stock_cost_value || 0),
     retailValue: parseFloat(item.stock_retail_value || 0)
   })) || [];
 
@@ -251,7 +250,7 @@ export default function ReportsView({ token, userRole }) {
 
         <div className="metric-card bg-glass">
           <div className="metric-header">
-            <span className="metric-title">Valuation (Retail)</span>
+            <span className="metric-title">Stock Value (Selling)</span>
             <div className="metric-icon-wrapper" style={{ background: 'var(--success-glow)', color: 'var(--success-color)' }}>
               <LineChart size={18} />
             </div>
@@ -259,20 +258,7 @@ export default function ReportsView({ token, userRole }) {
           <div className="metric-value" style={{ color: 'var(--success-color)' }}>
             {formatBirr(stockValuation?.summary?.total_retail_value || 0)}
           </div>
-          <div className="metric-sub">Total stock retail listing worth</div>
-        </div>
-
-        <div className="metric-card bg-glass">
-          <div className="metric-header">
-            <span className="metric-title">Valuation (Cost)</span>
-            <div className="metric-icon-wrapper" style={{ background: 'rgba(245, 158, 11, 0.15)', color: 'var(--warning-color)' }}>
-              <Award size={18} />
-            </div>
-          </div>
-          <div className="metric-value" style={{ color: 'var(--warning-color)' }}>
-            {formatBirr(stockValuation?.summary?.total_cost_value || 0)}
-          </div>
-          <div className="metric-sub">Capital asset value of {stockValuation?.summary?.total_units || 0} items</div>
+          <div className="metric-sub">Selling value of {stockValuation?.summary?.total_units || 0} items in stock</div>
         </div>
       </div>
 
@@ -316,7 +302,7 @@ export default function ReportsView({ token, userRole }) {
         {/* 1. Bar Chart: Stock Valuation */}
         <div className="chart-card bg-glass">
           <div className="chart-title-section">
-            <h3 style={{ fontSize: '15px' }}>Stock Valuation (Cost vs Retail)</h3>
+            <h3 style={{ fontSize: '15px' }}>Stock Value (Selling)</h3>
             <span style={{ fontSize: '11px', color: 'var(--text-dim)' }}>Top 8 high value products</span>
           </div>
           <div className="chart-container-inner">
@@ -330,8 +316,7 @@ export default function ReportsView({ token, userRole }) {
                   formatter={(value) => formatBirr(value)}
                 />
                 <Legend wrapperStyle={{ fontSize: 11 }} />
-                <Bar dataKey="costValue" name="Asset Cost Value (Br)" fill="var(--warning-color)" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="retailValue" name="Asset Retail Worth (Br)" fill="var(--primary-color)" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="retailValue" name="Selling Value (Br)" fill="var(--primary-color)" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>

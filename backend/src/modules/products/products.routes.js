@@ -24,7 +24,6 @@ router.post(
     body('supplier_name').optional().trim(),
     body('quantity').optional().isInt({ min: 0 }),
     body('low_stock_threshold').optional().isInt({ min: 0 }),
-    body('cost_price').optional().isFloat({ min: 0 }),
     body('image_url').optional({ nullable: true }).isString().isLength({ max: 5_000_000 }).withMessage('Image is too large'),
   ],
   ctrl.create
@@ -36,7 +35,6 @@ router.patch(
   [
     body('name').optional().trim().notEmpty(),
     body('unit_price').optional().isFloat({ gt: 0 }),
-    body('cost_price').optional().isFloat({ min: 0 }),
     body('low_stock_threshold').optional().isInt({ min: 0 }),
     body('supplier_id').optional().isInt(),
     body('supplier_name').optional().trim(),

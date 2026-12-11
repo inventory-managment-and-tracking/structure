@@ -92,7 +92,6 @@ export default function ProductList({ token, userRole, addToCart }) {
   const [newProduct, setNewProduct] = useState({
     name: '',
     unit_price: '',
-    cost_price: '',
     category_name: '',
     supplier_name: '', // free-text; matched to supplier_id on submit
     size: '',
@@ -394,7 +393,7 @@ export default function ProductList({ token, userRole, addToCart }) {
       return;
     }
     if (!newProduct.unit_price || parseFloat(newProduct.unit_price) <= 0) {
-      setAddError('Retail price must be greater than 0');
+      setAddError('Selling price must be greater than 0');
       return;
     }
 
@@ -408,7 +407,6 @@ export default function ProductList({ token, userRole, addToCart }) {
       // Build a clean body — only include fields with actual values
       const body = { name: newProduct.name.trim() };
       body.unit_price = parseFloat(newProduct.unit_price);
-      if (newProduct.cost_price) body.cost_price = parseFloat(newProduct.cost_price);
       const categoryId = await resolveCategoryId(newProduct.category_name, headers);
       if (categoryId) body.category_id = categoryId;
       if (newProduct.supplier_name?.trim()) {
@@ -449,7 +447,7 @@ export default function ProductList({ token, userRole, addToCart }) {
       setAddError('');
       setImageError('');
       setNewProduct({
-        name: '', unit_price: '', cost_price: '', category_name: '',
+        name: '', unit_price: '', category_name: '',
         supplier_name: '', size: '', color: '', quantity: '',
         low_stock_threshold: '', description: '', sku: '', image_url: ''
       });
@@ -497,7 +495,6 @@ export default function ProductList({ token, userRole, addToCart }) {
       id: product.id,
       name: product.name,
       unit_price: String(product.unit_price),
-      cost_price: product.cost_price != null ? String(product.cost_price) : '',
       category_name: product.category_name || categories.find((c) => c.id === product.category_id)?.name || '',
       supplier_name: product.supplier_name
         || getProductSupplierHint(product.id)
@@ -519,7 +516,6 @@ export default function ProductList({ token, userRole, addToCart }) {
   const buildProductBody = (form, { includeQuantity = false, categoryId = null } = {}) => {
     const body = { name: form.name.trim() };
     body.unit_price = parseFloat(form.unit_price);
-    if (form.cost_price) body.cost_price = parseFloat(form.cost_price);
     if (categoryId) body.category_id = categoryId;
     if (form.supplier_name?.trim()) {
       const name = form.supplier_name.trim();
@@ -550,7 +546,7 @@ export default function ProductList({ token, userRole, addToCart }) {
       return;
     }
     if (!editProduct.unit_price || parseFloat(editProduct.unit_price) <= 0) {
-      setEditError('Retail price must be greater than 0');
+      setEditError('Selling price must be greater than 0');
       return;
     }
 
@@ -1037,8 +1033,7 @@ ${labelsHtml}
                 <th>SKU</th>
                 <th>Category</th>
                 <th>Size / Color</th>
-                <th>Price</th>
-                {!isRestricted && <th>Cost Value</th>}
+                <th>Selling Price</th>
                 <th>Current Stock</th>
                 <th style={{ textAlign: 'right' }}>Actions</th>
               </tr>
@@ -1046,13 +1041,13 @@ ${labelsHtml}
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={isRestricted ? 7 : 8} style={{ textAlign: 'center', padding: '40px', color: 'var(--text-dim)' }}>
+                  <td colSpan={7} style={{ textAlign: 'center', padding: '40px', color: 'var(--text-dim)' }}>
                     Loading inventory catalog...
                   </td>
                 </tr>
               ) : products.length === 0 ? (
                 <tr>
-                  <td colSpan={isRestricted ? 7 : 8} style={{ textAlign: 'center', padding: '40px', color: 'var(--text-dim)' }}>
+                  <td colSpan={7} style={{ textAlign: 'center', padding: '40px', color: 'var(--text-dim)' }}>
                     No products matching your search criteria
                   </td>
                 </tr>
@@ -1091,7 +1086,6 @@ ${labelsHtml}
                         {p.size || '—'} / {p.color || '—'}
                       </td>
                       <td className="mono" style={{ fontWeight: '700' }}>{formatBirr(p.unit_price)}</td>
-                      {!isRestricted && <td className="mono" style={{ color: 'var(--text-muted)' }}>{p.cost_price ? formatBirr(p.cost_price) : '—'}</td>}
                       <td>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                           <span className="mono" style={{ fontWeight: '700', fontSize: '15px' }}>{p.quantity}</span>
@@ -1275,20 +1269,12 @@ ${labelsHtml}
               {/* Optional product image */}
               {renderImageField(newProduct, setNewProduct)}
 
-              {/* Retail + Cost Price */}
-              <div className="form-grid-2">
-                <div className="form-group">
-                  <label className="form-label">Retail Price (Br) *</label>
-                  <input type="number" step="0.01" placeholder="29.99"
-                    value={newProduct.unit_price}
-                    onChange={(e) => setNewProduct({ ...newProduct, unit_price: e.target.value })} />
-                </div>
-                <div className="form-group">
-                  <label className="form-label">Cost Price (Br)</label>
-                  <input type="number" step="0.01" placeholder="12.50"
-                    value={newProduct.cost_price}
-                    onChange={(e) => setNewProduct({ ...newProduct, cost_price: e.target.value })} />
-                </div>
+              {/* Selling Price */}
+              <div className="form-group">
+                <label className="form-label">Selling Price (Br) *</label>
+                <input type="number" step="0.01" placeholder="29.99"
+                  value={newProduct.unit_price}
+                  onChange={(e) => setNewProduct({ ...newProduct, unit_price: e.target.value })} />
               </div>
 
               {/* Category — free-text with history hints */}
@@ -1522,19 +1508,11 @@ ${labelsHtml}
               {/* Optional product image */}
               {renderImageField(editProduct, setEditProduct)}
 
-              <div className="form-grid-2">
-                <div className="form-group">
-                  <label className="form-label">Retail Price (Br) *</label>
-                  <input type="number" step="0.01"
-                    value={editProduct.unit_price}
-                    onChange={(e) => setEditProduct({ ...editProduct, unit_price: e.target.value })} />
-                </div>
-                <div className="form-group">
-                  <label className="form-label">Cost Price (Br)</label>
-                  <input type="number" step="0.01"
-                    value={editProduct.cost_price}
-                    onChange={(e) => setEditProduct({ ...editProduct, cost_price: e.target.value })} />
-                </div>
+              <div className="form-group">
+                <label className="form-label">Selling Price (Br) *</label>
+                <input type="number" step="0.01"
+                  value={editProduct.unit_price}
+                  onChange={(e) => setEditProduct({ ...editProduct, unit_price: e.target.value })} />
               </div>
 
               <div className="form-group">

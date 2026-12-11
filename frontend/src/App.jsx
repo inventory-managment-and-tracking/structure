@@ -273,7 +273,16 @@ export default function App() {
 
       addToCart(product);
       setSkuSearchVal('');
-      
+
+      // On mobile the scanner and the checkout queue are stacked, so after a
+      // successful scan/lookup bring the queue into view automatically.
+      if (typeof window !== 'undefined' && window.innerWidth <= 991) {
+        setTimeout(() => {
+          document.querySelector('.pos-cart-panel')
+            ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 150);
+      }
+
       // Trigger user friendly chime
       const context = new (window.AudioContext || window.webkitAudioContext)();
       const osc = context.createOscillator();
@@ -493,7 +502,7 @@ export default function App() {
         {activeTab === 'dashboard' && !isSales && (
           <Dashboard
             user={user}
-            dbSalesSummary={dbSalesSummary}
+            token={token}
             dbStockSummary={dbStockSummary}
             dbLoading={dbLoading}
             activeAlertsCount={activeAlertsCount}
@@ -572,7 +581,7 @@ export default function App() {
               </div>
 
               {/* 3. POS Active Cart Checkout Sidebar panel */}
-              <POSCart 
+              <POSCart
                 cart={cart}
                 updateQty={updateQty}
                 removeFromCart={removeFromCart}

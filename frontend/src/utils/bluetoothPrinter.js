@@ -260,17 +260,22 @@ async function sideBySideLabelRaster({ sku, name, category, size, color, qrImage
   // Light base weight — the text is kept thin on purpose (unlike the QR, which
   // is dilated). Larger sizes + wide letter spacing keep it legible instead of
   // boldness, so it doesn't smear into a fuzzy blob on the thermal head.
-  const WEIGHT = 500;
+  const WEIGHT = 600;
 
   // Wide letter spacing between characters, e.g. "C  L  T  -  1  2".
   const LS_WIDE = '5px';   // SKU, color, size (short strings)
   const LS_NAME = '2px';   // product name (can be long)
   const setLS = (value) => { if ('letterSpacing' in ctx) ctx.letterSpacing = value; };
 
-  // Single thin fill pass — no stroke overprint, so glyphs stay light-weight.
+  // Semibold fill plus a hairline stroke so fine strokes survive the thermal
+  // head and read solid — "light bold", not the heavy blobby overprint.
   const drawBold = (line, x, y) => {
     ctx.fillStyle = '#000000';
+    ctx.strokeStyle = '#000000';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 0.6;
     ctx.fillText(line, x, y);
+    ctx.strokeText(line, x, y);
   };
 
   // Right column: SKU, Name, Color, Size (one per line).
@@ -281,7 +286,7 @@ async function sideBySideLabelRaster({ sku, name, category, size, color, qrImage
   ctx.textBaseline = 'top';
 
   // 1. SKU — auto-fit to a single line so it never wraps or cuts off.
-  let skuSize = 21;
+  let skuSize = 24;
   setLS(LS_WIDE);
   ctx.font = `${WEIGHT} ${skuSize}px ${LABEL_FONT}`;
   while (skuSize > 11 && ctx.measureText(sku).width > maxTextW) {
@@ -291,7 +296,7 @@ async function sideBySideLabelRaster({ sku, name, category, size, color, qrImage
   const skuLineH = skuSize + 5;
 
   // 2. Product Name — largest, up to two lines.
-  let nameSize = 24;
+  let nameSize = 26;
   setLS(LS_NAME);
   ctx.font = `${WEIGHT} ${nameSize}px ${LABEL_FONT}`;
   let nameLines = wrapText(ctx, name, maxTextW, false);
@@ -304,7 +309,7 @@ async function sideBySideLabelRaster({ sku, name, category, size, color, qrImage
 
   // 3. Color — its own line (uppercase, spaced).
   const colorText = String(color || '').trim().toUpperCase();
-  let colorSize = 20;
+  let colorSize = 23;
   if (colorText && colorText !== '—') {
     setLS(LS_WIDE);
     ctx.font = `${WEIGHT} ${colorSize}px ${LABEL_FONT}`;
@@ -318,7 +323,7 @@ async function sideBySideLabelRaster({ sku, name, category, size, color, qrImage
 
   // 4. Size — its own line (uppercase, spaced, e.g. "L", "M", "EU 42").
   const sizeText = String(size || '').trim().toUpperCase();
-  let sizeSize = 20;
+  let sizeSize = 23;
   if (sizeText && sizeText !== '—') {
     setLS(LS_WIDE);
     ctx.font = `${WEIGHT} ${sizeSize}px ${LABEL_FONT}`;
@@ -331,10 +336,11 @@ async function sideBySideLabelRaster({ sku, name, category, size, color, qrImage
   const hasSize = !!(sizeText && sizeText !== '—');
 
   // Vertical spacing between the SKU / name / color / size blocks.
-  const gap = 9;
+  // Tightened so the larger fonts still fit within the 200-dot label height.
+  const gap = 7;
 
-  // Start ~4mm down from the top edge so text never spills over the perforation.
-  let textY = 32;
+  // Start down from the top edge so text never spills over the perforation.
+  let textY = 28;
 
   // Draw SKU
   setLS(LS_WIDE);

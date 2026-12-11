@@ -102,9 +102,9 @@ async function createProduct(data, userId) {
   const { rows } = await pool.query(
     `INSERT INTO products
        (name, sku, category_id, supplier_id, size, color,
-        unit_price, cost_price, quantity, low_stock_threshold,
+        unit_price, quantity, low_stock_threshold,
         description, image_url, created_by)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
      RETURNING *`,
     [
       data.name,
@@ -114,7 +114,6 @@ async function createProduct(data, userId) {
       data.size          || null,
       data.color         || null,
       data.unit_price,
-      data.cost_price    || null,
       data.quantity      || 0,
       data.low_stock_threshold || 5,
       data.description   || null,
@@ -147,7 +146,7 @@ async function updateProduct(id, data) {
 
   const allowed = [
     'name', 'category_id', 'supplier_id', 'size', 'color',
-    'unit_price', 'cost_price', 'low_stock_threshold', 'description',
+    'unit_price', 'low_stock_threshold', 'description',
     'image_url',
   ];
   const updates = [];
@@ -307,9 +306,9 @@ async function transferStockToNewProduct(oldProduct, replacementName, userId, cl
   const { rows: newRows } = await client.query(
     `INSERT INTO products
        (name, sku, category_id, supplier_id, size, color,
-        unit_price, cost_price, quantity, low_stock_threshold,
+        unit_price, quantity, low_stock_threshold,
         description, created_by)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
      RETURNING *`,
     [
       name,
@@ -319,7 +318,6 @@ async function transferStockToNewProduct(oldProduct, replacementName, userId, cl
       oldProduct.size,
       oldProduct.color,
       oldProduct.unit_price,
-      oldProduct.cost_price,
       qty,
       oldProduct.low_stock_threshold,
       oldProduct.description,

@@ -78,7 +78,6 @@ CREATE TABLE IF NOT EXISTS products (
   size                VARCHAR(20),
   color               VARCHAR(50),
   unit_price          DECIMAL(10, 2)  NOT NULL,
-  cost_price          DECIMAL(10, 2),
   quantity            INT             NOT NULL DEFAULT 0,
   low_stock_threshold INT             NOT NULL DEFAULT 5,
   qr_code             VARCHAR(255),

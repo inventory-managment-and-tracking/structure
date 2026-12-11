@@ -194,11 +194,9 @@ async function stockValuation() {
        p.name,
        p.sku,
        p.quantity,
-       p.cost_price,
        p.unit_price,
        c.name                                                      AS category,
        s.name                                                      AS supplier,
-       (p.quantity * COALESCE(p.cost_price,  0))::numeric(12,2)   AS stock_cost_value,
        (p.quantity * p.unit_price)::numeric(12,2)                 AS stock_retail_value
      FROM products p
      LEFT JOIN categories c ON c.id = p.category_id
@@ -209,7 +207,6 @@ async function stockValuation() {
 
   const { rows: totals } = await pool.query(
     `SELECT
-       COALESCE(SUM(p.quantity * COALESCE(p.cost_price, 0)), 0)::numeric(12,2)  AS total_cost_value,
        COALESCE(SUM(p.quantity * p.unit_price), 0)::numeric(12,2)               AS total_retail_value,
        COALESCE(SUM(p.quantity), 0)::int                                        AS total_units
      FROM products p
