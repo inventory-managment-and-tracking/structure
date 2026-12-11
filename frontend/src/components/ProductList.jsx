@@ -1093,7 +1093,7 @@ ${labelsHtml}
                       <td>
                         <span className="badge-ui gray" style={{ fontSize: '14px' }}>{p.category_name || 'General'}</span>
                       </td>
-                      <td style={{ fontSize: '13px' }}>
+                      <td style={{ fontSize: '13px', whiteSpace: 'nowrap' }}>
                         {p.size || '—'} / {p.color || '—'}
                       </td>
                       <td className="mono" style={{ fontWeight: '700' }}>{formatBirr(p.unit_price)}</td>
