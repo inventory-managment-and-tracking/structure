@@ -590,31 +590,40 @@ export default function ProductList({ token, userRole, addToCart }) {
     const frameWindow = iframe.contentWindow;
     const doc = iframe.contentDocument || frameWindow.document;
 
-    const catText = activeProduct.category_name || activeProduct.category || '';
-    const categoryHtml = catText
-      ? `<div class="prod-cat">${catText}</div>`
+    const cleanMeta = (v) => {
+      const s = String(v || '').trim();
+      return s && s !== '—' ? s.toUpperCase() : '';
+    };
+    const sizeText = cleanMeta(activeProduct.size);
+    const colorText = cleanMeta(activeProduct.color);
+    const sizeHtml = sizeText ? `<div class="meta-size">${sizeText}</div>` : '';
+    const colorHtml = colorText ? `<div class="meta-color">${colorText}</div>` : '';
+    const nameHtml = activeProduct.name
+      ? `<div class="prod-name">${activeProduct.name}</div>`
       : '';
 
-    const metaParts = [];
-    if (activeProduct.size && String(activeProduct.size).trim() && String(activeProduct.size).trim() !== '—') {
-      metaParts.push(String(activeProduct.size).trim());
-    }
-    if (activeProduct.color && String(activeProduct.color).trim() && String(activeProduct.color).trim() !== '—') {
-      metaParts.push(String(activeProduct.color).trim());
-    }
-    const metaHtml = metaParts.length > 0
-      ? `<div class="prod-meta">${metaParts.join(' • ')}</div>`
-      : '';
+    // One cell: QR (top-left) with SKU + size to its right, and the product
+    // name + color stacked underneath the QR across the cell width.
+    const cellHtml = `
+      <div class="cell">
+        <div class="cell-top">
+          <img src="${generatedQr}" class="qr-img" alt="QR" />
+          <div class="right-col">
+            <div class="sku-code">${activeProduct.sku}</div>
+            ${sizeHtml}
+          </div>
+        </div>
+        <div class="bottom-col">
+          ${nameHtml}
+          ${colorHtml}
+        </div>
+      </div>`;
 
+    // Each printed label carries two identical cells side by side.
     const labelsHtml = Array.from({ length: printCopies }, () => `
   <div class="label-wrap">
-    <img src="${generatedQr}" class="qr-img" alt="QR" />
-    <div class="text-col">
-      <div class="sku-code">${activeProduct.sku}</div>
-      ${categoryHtml}
-      <div class="prod-name">${activeProduct.name}</div>
-      ${metaHtml}
-    </div>
+    ${cellHtml}
+    ${cellHtml}
   </div>`).join('');
 
     doc.open();
@@ -642,23 +651,39 @@ export default function ProductList({ token, userRole, addToCart }) {
     }
     .label-wrap {
       display: flex;
-      align-items: center;
+      align-items: stretch;
       width: 50mm;
       height: 25mm;
-      padding: 1.5mm 2mm;
       page-break-after: always;
       break-after: page;
       overflow: hidden;
       box-sizing: border-box;
     }
+    .cell {
+      width: 25mm;
+      height: 25mm;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: flex-start;
+      padding: 1.5mm 1.5mm;
+      overflow: hidden;
+      box-sizing: border-box;
+    }
+    .cell-top {
+      display: flex;
+      align-items: center;
+      width: 100%;
+      min-width: 0;
+    }
     .qr-img {
-      width: 16.5mm;
-      height: 16.5mm;
-      margin-right: 2mm;
+      width: 12.5mm;
+      height: 12.5mm;
+      margin-right: 1.5mm;
       flex-shrink: 0;
       image-rendering: pixelated;
     }
-    .text-col {
+    .right-col {
       display: flex;
       flex-direction: column;
       justify-content: center;
@@ -667,38 +692,44 @@ export default function ProductList({ token, userRole, addToCart }) {
       min-width: 0;
     }
     .sku-code {
-      font-size: 9.5px;
+      font-size: 12px;
       font-weight: 900;
-      letter-spacing: -0.3px;
+      letter-spacing: 1.5px;
       line-height: 1.15;
       white-space: nowrap;
     }
-    .prod-cat {
-      font-size: 8.5px;
-      font-weight: 800;
+    .meta-size {
+      font-size: 11px;
+      font-weight: 900;
       color: #000000;
-      text-transform: uppercase;
-      letter-spacing: 0.2px;
-      margin-top: 1.5px;
-      line-height: 1.1;
+      line-height: 1.15;
+      margin-top: 0.4mm;
       white-space: nowrap;
+    }
+    .bottom-col {
+      width: 100%;
+      margin-top: 0.8mm;
       overflow: hidden;
-      text-overflow: ellipsis;
     }
     .prod-name {
-      font-size: 12px;
-      font-weight: 800;
+      font-size: 11px;
+      font-weight: 900;
       color: #000000;
-      margin-top: 1.5px;
-      line-height: 1.15;
+      letter-spacing: 0.5px;
+      line-height: 1.12;
+      overflow: hidden;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
       word-break: break-word;
     }
-    .prod-meta {
-      font-size: 8.5px;
-      font-weight: 700;
+    .meta-color {
+      font-size: 9px;
+      font-weight: 900;
       color: #000000;
-      margin-top: 1.5px;
-      line-height: 1.1;
+      letter-spacing: 0.5px;
+      line-height: 1.12;
+      margin-top: 0.4mm;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -1457,26 +1488,41 @@ ${labelsHtml}
               <button onClick={() => setShowQrModal(false)} className="modal-close-btn"><X size={18} /></button>
             </div>
             
-            <div className="qr-preview-wrapper animate-fade" style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: '14px', padding: '12px 14px', border: '1px dashed var(--border-color)', borderRadius: '10px', background: '#ffffff', color: '#000000', margin: '16px auto', maxWidth: '320px' }}>
-              <div className="qr-image-frame" style={{ width: '80px', height: '80px', flexShrink: 0, margin: 0, padding: 0, border: 'none' }}>
-                <img src={generatedQr} alt={`QR Code for ${activeProduct.sku}`} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+            <div className="qr-preview-wrapper animate-fade" style={{ padding: '12px 14px', border: '1px dashed var(--border-color)', borderRadius: '10px', background: '#ffffff', color: '#000000', margin: '16px auto', maxWidth: '320px' }}>
+              <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'stretch', justifyContent: 'center' }}>
+                {[0, 1].map((cell) => {
+                  const clean = (v) => {
+                    const s = String(v || '').trim();
+                    return s && s !== '—' ? s.toUpperCase() : '';
+                  };
+                  const sizeText = clean(activeProduct.size);
+                  const colorText = clean(activeProduct.color);
+                  return (
+                    <div key={cell} style={{ flex: 1, minWidth: 0, padding: '0 8px', borderRight: cell === 0 ? '1px dashed #cccccc' : 'none' }}>
+                      <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '7px' }}>
+                        <div style={{ width: '62px', height: '62px', flexShrink: 0 }}>
+                          <img src={generatedQr} alt={`QR Code for ${activeProduct.sku}`} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+                        </div>
+                        <div style={{ textAlign: 'left', overflow: 'hidden', minWidth: 0 }}>
+                          <div style={{ fontSize: '13px', fontWeight: '900', color: '#000000', letterSpacing: '1.5px', lineHeight: '1.2', whiteSpace: 'nowrap' }}>{activeProduct.sku}</div>
+                          {sizeText && (
+                            <div style={{ fontSize: '11px', fontWeight: '900', color: '#000000', lineHeight: '1.2', marginTop: '1px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{sizeText}</div>
+                          )}
+                        </div>
+                      </div>
+                      <div style={{ marginTop: '4px', overflow: 'hidden' }}>
+                        {activeProduct.name && (
+                          <div style={{ fontSize: '11px', fontWeight: '900', color: '#000000', letterSpacing: '0.5px', lineHeight: '1.15', wordBreak: 'break-word' }}>{activeProduct.name}</div>
+                        )}
+                        {colorText && (
+                          <div style={{ fontSize: '9px', fontWeight: '900', color: '#000000', letterSpacing: '0.5px', lineHeight: '1.15', marginTop: '1px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{colorText}</div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
-              <div style={{ textAlign: 'left', overflow: 'hidden', flex: 1, paddingTop: '1px' }}>
-                <div style={{ fontSize: '14px', fontWeight: '900', color: '#000000', letterSpacing: '0.3px', whiteSpace: 'nowrap' }}>{activeProduct.sku}</div>
-                {(activeProduct.category_name || activeProduct.category) && (
-                  <div style={{ fontSize: '11px', fontWeight: '700', color: '#444444', textTransform: 'uppercase', letterSpacing: '0.4px', marginTop: '2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    {activeProduct.category_name || activeProduct.category}
-                  </div>
-                )}
-                <div style={{ fontSize: '15px', fontWeight: '800', color: '#000000', marginTop: '3px', wordBreak: 'break-word', lineHeight: '1.2' }}>{activeProduct.name}</div>
-                {((activeProduct.size && String(activeProduct.size).trim() && String(activeProduct.size).trim() !== '—') ||
-                  (activeProduct.color && String(activeProduct.color).trim() && String(activeProduct.color).trim() !== '—')) && (
-                  <div style={{ fontSize: '11.5px', fontWeight: '700', color: '#222222', marginTop: '2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    {[activeProduct.size, activeProduct.color].filter((v) => v && String(v).trim() && String(v).trim() !== '—').join(' • ')}
-                  </div>
-                )}
-                <div style={{ fontSize: '9px', color: '#777777', marginTop: '4px', fontStyle: 'italic' }}>50 × 25 mm Sticker</div>
-              </div>
+              <div style={{ fontSize: '9px', color: '#777777', marginTop: '8px', fontStyle: 'italic', textAlign: 'center' }}>50 × 25 mm Sticker · 2 per label</div>
             </div>
 
             <p style={{ fontSize: '11px', color: 'var(--text-dim)', marginBottom: '16px' }}>

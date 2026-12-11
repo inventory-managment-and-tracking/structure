@@ -20,6 +20,11 @@ const cssPx = (px) => mm((px / CSS_DPI) * 25.4);
 // Printer QR module size in dots. 9 keeps a 21-module SKU code near the old raster size.
 const QR_MODULE_DOTS = 9;
 
+// Pixels-per-module the backend renders each QR at (QRCode `scale`). Used to work
+// out the source module count so the QR is scaled to a whole number of dots per
+// module on the label — keep in sync with qr.service.js.
+const QR_SRC_SCALE = 8;
+
 const LABEL_FONT = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif';
 
 function wrapText(ctx, text, maxWidth, breakAll) {
@@ -91,8 +96,10 @@ function canvasToRaster(canvas, { bandRows } = {}) {
         if (pixelX >= width) continue;
         const idx = (y * width + pixelX) * 4;
         const gray = 0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2];
-        // Calibrated threshold of 225 captures all font edges and solidifies QR modules without blobbing
-        if (gray < 225) byte |= (1 << (7 - bit));
+        // Threshold 235 captures faint anti-aliased font edges so text prints solid
+        // and bold. The QR is rendered as pure black/white squares, so a high
+        // threshold darkens the text without blobbing the QR modules.
+        if (gray < 235) byte |= (1 << (7 - bit));
       }
       bitmap.push(byte);
     }
@@ -200,11 +207,102 @@ function loadImage(src) {
 }
 
 /**
- * Renders a 50mm x 25mm label in side-by-side layout:
- * Left: 20x20mm QR Code
- * Right: SKU (top, pushed up ~1mm) -> Category (middle) -> Product Name (under category)
+ * Draws one QR cell inside a horizontal slot of the label:
+ *   - QR on the left
+ *   - Size & Color stacked to the right of the QR, vertically centred on it
+ *   - SKU on its own line under the QR
  */
-async function sideBySideLabelRaster({ sku, name, category, size, color, qrImage }, rasterOpts) {
+// Draw text with a faux-bold double strike so thin strokes survive the
+// black/white threshold and print solid instead of faint on thermal paper.
+function boldText(ctx, text, x, y) {
+  ctx.fillText(text, x, y);
+  ctx.fillText(text, x + 0.7, y); // second pass thickens each stroke
+}
+
+// Fit one field to the column: start at startSize and shrink until it fits in
+// maxLines rows, then return the wrapped rows with the font size/weight/spacing
+// used. `spacing` adds letter-spacing (also honoured while measuring).
+function fitField(ctx, text, weight, startSize, minSize, maxW, maxLines, spacing = 0) {
+  let s = startSize;
+  const apply = () => {
+    ctx.font = `${weight} ${s}px ${LABEL_FONT}`;
+    if ('letterSpacing' in ctx) ctx.letterSpacing = `${spacing}px`;
+  };
+  apply();
+  let wrapped = wrapText(ctx, text, maxW, false);
+  while (wrapped.length > maxLines && s > minSize) {
+    s -= 1;
+    apply();
+    wrapped = wrapText(ctx, text, maxW, false);
+  }
+  if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+  return wrapped.slice(0, maxLines).map((t) => ({ text: t, size: s, weight, spacing }));
+}
+
+function drawLines(ctx, lines, x, startY, gap) {
+  let y = startY;
+  for (const l of lines) {
+    ctx.font = `${l.weight} ${l.size}px ${LABEL_FONT}`;
+    if ('letterSpacing' in ctx) ctx.letterSpacing = `${l.spacing || 0}px`;
+    boldText(ctx, l.text, x, y);
+    y += l.size + gap;
+  }
+  if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+  return y;
+}
+
+function blockHeight(lines, gap) {
+  return lines.reduce((h, l) => h + l.size, 0) + (lines.length > 1 ? gap * (lines.length - 1) : 0);
+}
+
+function drawQrCell(ctx, cellX, cellW, { sku, sizeText, colorText, name, qrImg }) {
+  const pad = 6;
+  const qrX = cellX + pad;
+  const qrY = 10;
+
+  // Size the QR to a whole number of dots per module so every module is a
+  // crisp square (no half-dot blur). Target ~100 dots (~12.5mm).
+  let qrSize = 100;
+  if (qrImg && qrImg.naturalWidth) {
+    const modules = Math.max(1, Math.round(qrImg.naturalWidth / QR_SRC_SCALE));
+    const dotsPerModule = Math.max(3, Math.round(100 / modules));
+    qrSize = dotsPerModule * modules;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(qrImg, qrX, qrY, qrSize, qrSize);
+  } else if (qrImg) {
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(qrImg, qrX, qrY, qrSize, qrSize);
+  }
+
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  ctx.fillStyle = '#000000';
+  if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+
+  const gap = 3;
+
+  // Right of the QR, vertically centred on it: SKU (top, large, spaced) then SIZE.
+  const rX = qrX + qrSize + 7;
+  const rMaxW = cellX + cellW - pad - rX;
+  const rightLines = [];
+  rightLines.push(...fitField(ctx, sku, 900, 19, 12, rMaxW, 1, 2));
+  if (sizeText) rightLines.push(...fitField(ctx, sizeText, 900, 17, 10, rMaxW, 1, 0));
+  const rightH = blockHeight(rightLines, gap);
+  drawLines(ctx, rightLines, rX, qrY + Math.max(0, (qrSize - rightH) / 2), gap);
+
+  // Under the QR (full cell width): product name then color, both letter-spaced.
+  const bMaxW = cellW - pad * 2;
+  const bottomLines = [];
+  if (name) bottomLines.push(...fitField(ctx, name, 900, 18, 11, bMaxW, 2, 1));
+  if (colorText) bottomLines.push(...fitField(ctx, colorText, 900, 14, 9, bMaxW, 1, 1));
+  drawLines(ctx, bottomLines, qrX, qrY + qrSize + 6, gap);
+}
+
+/**
+ * Renders a 50mm x 25mm label as TWO identical QR cells side by side.
+ * Each cell: QR (left) + Size/Color stacked (right of QR) + SKU (under QR).
+ */
+async function sideBySideLabelRaster({ sku, name, size, color, qrImage }, rasterOpts) {
   const CANVAS_W = 384;
   const CANVAS_H = 200; // Exact 25mm height at 8 dots/mm
 
@@ -217,136 +315,25 @@ async function sideBySideLabelRaster({ sku, name, category, size, color, qrImage
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
 
-  // Left: 148x148 dots (18.5mm x 18.5mm), centered vertically on the 200-dot canvas
-  const qrSize = 148;
-  const qrX = 14;
-  const qrY = 22; // Centered vertically in 200-dot canvas with ~2.75mm top/bottom margins
-
+  let qrImg = null;
   if (qrImage) {
     try {
-      ctx.imageSmoothingEnabled = false;
-      const qrImg = await loadImage(qrImage);
-      ctx.drawImage(qrImg, qrX, qrY, qrSize, qrSize);
+      qrImg = await loadImage(qrImage);
     } catch (e) {
       console.warn('Could not load QR image on canvas:', e);
     }
   }
 
-  // Right: SKU, Category, Product Name & Size/Color
-  const textX = 172;
-  const maxTextW = CANVAS_W - textX - 8; // ~204 dots wide
+  const clean = (v) => {
+    const s = String(v || '').trim();
+    return s && s !== '—' ? s.toUpperCase() : '';
+  };
+  const sizeText = clean(size);
+  const colorText = clean(color);
 
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'top';
-
-  // 1. Auto-fit SKU on a single line so it NEVER wraps or cuts off (bold 18px 900 weight like CK)
-  let skuSize = 18;
-  if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
-  ctx.font = `900 ${skuSize}px ${LABEL_FONT}`;
-  while (skuSize > 12 && ctx.measureText(sku).width > maxTextW) {
-    skuSize -= 1;
-    ctx.font = `900 ${skuSize}px ${LABEL_FONT}`;
-  }
-  const skuLineH = skuSize + 3;
-  const skuLines = [sku]; // Single line guaranteed
-
-  // 2. Category (uppercase, prominent 17px 900 extra-bold like CK)
-  const catText = String(category || '').trim().toUpperCase();
-  let catLines = [];
-  let catSize = 17;
-  if (catText) {
-    if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
-    ctx.font = `900 ${catSize}px ${LABEL_FONT}`;
-    while (catSize > 12 && ctx.measureText(catText).width > maxTextW) {
-      catSize -= 1;
-      ctx.font = `900 ${catSize}px ${LABEL_FONT}`;
-    }
-    catLines = [catText];
-  }
-  const catLineH = catSize + 3;
-
-  // 3. Product Name (prominent 22px 900 extra-bold — bold & readable)
-  let nameSize = 22;
-  if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
-  ctx.font = `900 ${nameSize}px ${LABEL_FONT}`;
-  let nameLines = wrapText(ctx, name, maxTextW, false);
-  while (nameLines.length > 2 && nameSize > 15) {
-    nameSize -= 2;
-    ctx.font = `900 ${nameSize}px ${LABEL_FONT}`;
-    nameLines = wrapText(ctx, name, maxTextW, false);
-  }
-  const nameLineH = nameSize + 3;
-
-  // 4. Size & Color (under Product Name: uppercase 17px 900 extra-bold like CK, e.g. "M • BLACK")
-  const metaParts = [];
-  if (size && String(size).trim() && String(size).trim() !== '—') {
-    metaParts.push(String(size).trim().toUpperCase());
-  }
-  if (color && String(color).trim() && String(color).trim() !== '—') {
-    metaParts.push(String(color).trim().toUpperCase());
-  }
-  const metaText = metaParts.join(' • ');
-  let metaLines = [];
-  let metaSize = 17;
-  if (metaText) {
-    if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
-    ctx.font = `900 ${metaSize}px ${LABEL_FONT}`;
-    while (metaSize > 11 && ctx.measureText(metaText).width > maxTextW) {
-      metaSize -= 1;
-      ctx.font = `900 ${metaSize}px ${LABEL_FONT}`;
-    }
-    metaLines = [metaText];
-  }
-  const metaLineH = metaSize + 3;
-
-  // Spacing between lines: 6 dots gives comfortable vertical separation
-  const gap = 6;
-
-  // Start text at y = 36: comfortably down ~4.5mm from top edge so it never spills over top perforation
-  let textY = 36;
-
-  // Draw SKU (extra-bold 900 like CK)
-  ctx.fillStyle = '#000000';
-  if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
-  ctx.font = `900 ${skuSize}px ${LABEL_FONT}`;
-  for (const line of skuLines) {
-    ctx.fillText(line, textX, textY);
-    textY += skuLineH;
-  }
-
-  // Draw Category (extra-bold 900 like CK)
-  if (catLines.length > 0) {
-    textY += gap;
-    ctx.fillStyle = '#000000';
-    if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
-    ctx.font = `900 ${catSize}px ${LABEL_FONT}`;
-    for (const line of catLines) {
-      ctx.fillText(line, textX, textY);
-      textY += catLineH;
-    }
-  }
-
-  // Draw Product Name (extra-bold 900 like CK)
-  textY += gap;
-  ctx.fillStyle = '#000000';
-  if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
-  ctx.font = `900 ${nameSize}px ${LABEL_FONT}`;
-  for (const line of nameLines) {
-    ctx.fillText(line, textX, textY);
-    textY += nameLineH;
-  }
-
-  // Draw Size & Color (extra-bold 900 like CK)
-  if (metaLines.length > 0) {
-    textY += gap;
-    ctx.fillStyle = '#000000';
-    if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
-    ctx.font = `900 ${metaSize}px ${LABEL_FONT}`;
-    for (const line of metaLines) {
-      ctx.fillText(line, textX, textY);
-      textY += metaLineH;
-    }
-  }
+  const cellW = CANVAS_W / 2; // 192 dots per cell
+  drawQrCell(ctx, 0, cellW, { sku, sizeText, colorText, name, qrImg });
+  drawQrCell(ctx, cellW, cellW, { sku, sizeText, colorText, name, qrImg });
 
   return canvasToRaster(canvas, rasterOpts);
 }

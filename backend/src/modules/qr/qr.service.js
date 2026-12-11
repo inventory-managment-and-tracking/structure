@@ -28,10 +28,14 @@ async function generateQR(productId, { copies, print_method }, userId) {
   let qrDataUrl = null;
 
   if (method === 'qr') {
+    // scale = fixed pixels PER MODULE (not a total width), so every module is a
+    // crisp integer-sized square. The printer then scales this down to a whole
+    // number of dots per module for a sharp, high-contrast QR on thermal paper.
+    // Keep this value in sync with QR_SRC_SCALE in frontend bluetoothPrinter.js.
     qrDataUrl = await QRCode.toDataURL(product.sku, {
       errorCorrectionLevel: 'M',
       type: 'image/png',
-      width: 300,
+      scale: 8,
       margin: 2,
     });
   }
