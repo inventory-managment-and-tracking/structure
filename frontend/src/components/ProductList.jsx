@@ -5,6 +5,42 @@ import { formatBirr } from '../utils/formatBirr';
 import { notifyInventoryChanged } from '../utils/inventoryEvents';
 import { printQrLabelViaBluetooth, testBlankFeedViaBluetooth } from '../utils/bluetoothPrinter';
 
+// Resize/compress a picked image file into a small JPEG data URL so it stays
+// light enough to store inline with the product. Returns a data: URL string.
+const MAX_IMAGE_DIMENSION = 400;
+function resizeImageToDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    if (!file.type.startsWith('image/')) {
+      reject(new Error('Please choose an image file'));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Could not read the image'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Could not load the image'));
+      img.onload = () => {
+        let { width, height } = img;
+        if (width > height && width > MAX_IMAGE_DIMENSION) {
+          height = Math.round((height * MAX_IMAGE_DIMENSION) / width);
+          width = MAX_IMAGE_DIMENSION;
+        } else if (height > MAX_IMAGE_DIMENSION) {
+          width = Math.round((width * MAX_IMAGE_DIMENSION) / height);
+          height = MAX_IMAGE_DIMENSION;
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL('image/jpeg', 0.8));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 export default function ProductList({ token, userRole, addToCart }) {
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -41,14 +77,34 @@ export default function ProductList({ token, userRole, addToCart }) {
     quantity: '',
     low_stock_threshold: '',
     description: '',
-    sku: ''
+    sku: '',
+    image_url: ''
   });
+
+  const [imageError, setImageError] = useState('');
+  const [isProcessingImage, setIsProcessingImage] = useState(false);
+
+  // Shared handler: resize a picked file and store the data URL on a form setter.
+  const handleImagePick = async (file, setter) => {
+    if (!file) return;
+    setImageError('');
+    setIsProcessingImage(true);
+    try {
+      const dataUrl = await resizeImageToDataUrl(file);
+      setter((prev) => ({ ...prev, image_url: dataUrl }));
+    } catch (err) {
+      setImageError(err.message || 'Could not process image');
+    } finally {
+      setIsProcessingImage(false);
+    }
+  };
 
   const [adjustData, setAdjustData] = useState({
     quantity_change: '',
     notes: ''
   });
 
+  const [previewImage, setPreviewImage] = useState(null); // { src, name } for expanded view
   const [generatedQr, setGeneratedQr] = useState(null);
   const [isBtPrinting, setIsBtPrinting] = useState(false);
   const [isTestingFeed, setIsTestingFeed] = useState(false);
@@ -277,6 +333,7 @@ export default function ProductList({ token, userRole, addToCart }) {
       body.low_stock_threshold = newProduct.low_stock_threshold ? parseInt(newProduct.low_stock_threshold, 10) : 5;
       if (newProduct.sku) body.sku = newProduct.sku.trim();
       if (newProduct.description) body.description = newProduct.description.trim();
+      if (newProduct.image_url) body.image_url = newProduct.image_url;
 
       const res = await fetch('/api/products', {
         method: 'POST',
@@ -299,10 +356,11 @@ export default function ProductList({ token, userRole, addToCart }) {
 
       setShowAddModal(false);
       setAddError('');
+      setImageError('');
       setNewProduct({
         name: '', unit_price: '', cost_price: '', category_name: '',
         supplier_name: '', size: '', color: '', quantity: '',
-        low_stock_threshold: '', description: '', sku: ''
+        low_stock_threshold: '', description: '', sku: '', image_url: ''
       });
       fetchData();
       notifyInventoryChanged();
@@ -360,8 +418,10 @@ export default function ProductList({ token, userRole, addToCart }) {
       description: product.description || '',
       sku: product.sku,
       quantity: product.quantity,
+      image_url: product.image_url || '',
     });
     setEditError('');
+    setImageError('');
     setShowEditModal(true);
   };
 
@@ -385,6 +445,8 @@ export default function ProductList({ token, userRole, addToCart }) {
     body.low_stock_threshold = form.low_stock_threshold ? parseInt(form.low_stock_threshold, 10) : 5;
     if (form.sku) body.sku = form.sku.trim();
     if (form.description) body.description = form.description.trim();
+    // Always send image_url so clearing it (empty string) persists as removal.
+    body.image_url = form.image_url || '';
     return body;
   };
 
@@ -734,6 +796,59 @@ ${labelsHtml}
   const isRestricted = userRole === 'sales';
   const isOwner = userRole === 'owner';
 
+  // Optional product image picker — shared by the Add and Edit modals.
+  const renderImageField = (form, setter) => (
+    <div className="form-group">
+      <label className="form-label">
+        Product Image{' '}
+        <span style={{ fontSize: '11px', fontWeight: 400, color: 'var(--text-dim)' }}>(optional)</span>
+      </label>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+        <div style={{
+          width: '72px', height: '72px', flexShrink: 0, borderRadius: '10px',
+          border: '1px dashed var(--border-color)', background: 'var(--surface-light)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          overflow: 'hidden', color: 'var(--text-dim)', fontSize: '10px', textAlign: 'center'
+        }}>
+          {form.image_url
+            ? <img src={form.image_url} alt="Product preview" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+            : <span>No image</span>}
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+          <label className="btn-secondary" style={{ cursor: 'pointer', fontSize: '12px', padding: '6px 12px' }}>
+            {form.image_url ? 'Change image' : 'Upload image'}
+            <input
+              type="file"
+              accept="image/*"
+              style={{ display: 'none' }}
+              onChange={(e) => {
+                handleImagePick(e.target.files?.[0], setter);
+                e.target.value = '';
+              }}
+            />
+          </label>
+          {form.image_url && (
+            <button
+              type="button"
+              onClick={() => setter((prev) => ({ ...prev, image_url: '' }))}
+              style={{ background: 'none', border: 'none', color: 'var(--danger-color)', fontSize: '11px', cursor: 'pointer', textAlign: 'left', padding: 0, textDecoration: 'underline' }}
+            >
+              Remove image
+            </button>
+          )}
+          {isProcessingImage && (
+            <span style={{ fontSize: '11px', color: 'var(--text-dim)' }}>Processing…</span>
+          )}
+        </div>
+      </div>
+      {imageError && (
+        <span style={{ fontSize: '11px', color: 'var(--danger-color)', marginTop: '4px', display: 'block' }}>
+          {imageError}
+        </span>
+      )}
+    </div>
+  );
+
   return (
     <div className="animate-fade">
       <div className="page-header">
@@ -822,8 +937,26 @@ ${labelsHtml}
                   return (
                     <tr key={p.id}>
                       <td>
-                        <div style={{ fontWeight: '600', fontSize: '18px' }}>{p.name}</div>
-                        <div style={{ fontSize: '11px', color: 'var(--text-dim)' }}>{p.supplier_name || 'No vendor'}</div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                          {p.image_url && (
+                            <button
+                              type="button"
+                              onClick={() => setPreviewImage({ src: p.image_url, name: p.name })}
+                              title="Click to enlarge"
+                              style={{ padding: 0, border: '1px solid var(--border-color)', borderRadius: '8px', overflow: 'hidden', width: '40px', height: '40px', flexShrink: 0, cursor: 'zoom-in', background: 'none' }}
+                            >
+                              <img
+                                src={p.image_url}
+                                alt={p.name}
+                                style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                              />
+                            </button>
+                          )}
+                          <div>
+                            <div style={{ fontWeight: '600', fontSize: '18px' }}>{p.name}</div>
+                            <div style={{ fontSize: '11px', color: 'var(--text-dim)' }}>{p.supplier_name || 'No vendor'}</div>
+                          </div>
+                        </div>
                       </td>
                       <td className="mono" style={{ fontSize: '12px', fontWeight: '500' }}>{p.sku}</td>
                       <td>
@@ -922,9 +1055,25 @@ ${labelsHtml}
             return (
               <div key={p.id} className="inventory-card bg-glass">
                 <div className="inventory-card-header">
-                  <div>
-                    <div className="inventory-card-name">{p.name}</div>
-                    <div className="inventory-card-sku mono">{p.sku}</div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                    {p.image_url && (
+                      <button
+                        type="button"
+                        onClick={() => setPreviewImage({ src: p.image_url, name: p.name })}
+                        title="Tap to enlarge"
+                        style={{ padding: 0, border: '1px solid var(--border-color)', borderRadius: '8px', overflow: 'hidden', width: '44px', height: '44px', flexShrink: 0, cursor: 'zoom-in', background: 'none' }}
+                      >
+                        <img
+                          src={p.image_url}
+                          alt={p.name}
+                          style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                        />
+                      </button>
+                    )}
+                    <div>
+                      <div className="inventory-card-name">{p.name}</div>
+                      <div className="inventory-card-sku mono">{p.sku}</div>
+                    </div>
                   </div>
                   <span className="badge-ui gray" style={{ fontSize: '14px' }}>{p.category_name || 'General'}</span>
                 </div>
@@ -997,6 +1146,9 @@ ${labelsHtml}
                   onChange={(e) => setNewProduct({ ...newProduct, name: e.target.value })}
                 />
               </div>
+
+              {/* Optional product image */}
+              {renderImageField(newProduct, setNewProduct)}
 
               {/* Retail + Cost Price */}
               <div className="form-grid-2">
@@ -1181,6 +1333,9 @@ ${labelsHtml}
                   onChange={(e) => setEditProduct({ ...editProduct, name: e.target.value })}
                 />
               </div>
+
+              {/* Optional product image */}
+              {renderImageField(editProduct, setEditProduct)}
 
               <div className="form-grid-2">
                 <div className="form-group">
@@ -1628,6 +1783,36 @@ ${labelsHtml}
               >
                 Pair / Select different printer
               </button>
+            </div>
+          </div>
+        </div>
+      , document.body)}
+
+      {/* Expanded product image viewer */}
+      {previewImage && createPortal(
+        <div
+          onClick={() => setPreviewImage(null)}
+          style={{ position: 'fixed', inset: 0, zIndex: 3000, background: 'rgba(0,0,0,0.8)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px', cursor: 'zoom-out' }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{ position: 'relative', maxWidth: '90vw', maxHeight: '90vh', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px', cursor: 'default' }}
+          >
+            <button
+              type="button"
+              onClick={() => setPreviewImage(null)}
+              title="Close"
+              style={{ position: 'absolute', top: '-10px', right: '-10px', width: '34px', height: '34px', borderRadius: '50%', border: 'none', background: '#fff', color: '#000', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', boxShadow: '0 2px 8px rgba(0,0,0,0.4)' }}
+            >
+              <X size={18} />
+            </button>
+            <img
+              src={previewImage.src}
+              alt={previewImage.name}
+              style={{ maxWidth: '90vw', maxHeight: '78vh', objectFit: 'contain', borderRadius: '12px', boxShadow: '0 8px 40px rgba(0,0,0,0.5)', background: '#fff' }}
+            />
+            <div style={{ color: '#fff', fontSize: '15px', fontWeight: 600, textAlign: 'center' }}>
+              {previewImage.name}
             </div>
           </div>
         </div>

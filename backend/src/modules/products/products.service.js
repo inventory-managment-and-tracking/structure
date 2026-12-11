@@ -103,8 +103,8 @@ async function createProduct(data, userId) {
     `INSERT INTO products
        (name, sku, category_id, supplier_id, size, color,
         unit_price, cost_price, quantity, low_stock_threshold,
-        description, created_by)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+        description, image_url, created_by)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
      RETURNING *`,
     [
       data.name,
@@ -118,6 +118,7 @@ async function createProduct(data, userId) {
       data.quantity      || 0,
       data.low_stock_threshold || 5,
       data.description   || null,
+      data.image_url     || null,
       userId,
     ]
   );
@@ -147,6 +148,7 @@ async function updateProduct(id, data) {
   const allowed = [
     'name', 'category_id', 'supplier_id', 'size', 'color',
     'unit_price', 'cost_price', 'low_stock_threshold', 'description',
+    'image_url',
   ];
   const updates = [];
   const values  = [];
@@ -155,7 +157,8 @@ async function updateProduct(id, data) {
   for (const key of allowed) {
     if (data[key] !== undefined) {
       updates.push(`${key} = $${idx++}`);
-      values.push(data[key]);
+      // An empty image_url means "remove the image" → store NULL.
+      values.push(key === 'image_url' && !data[key] ? null : data[key]);
     }
   }
 

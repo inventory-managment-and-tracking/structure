@@ -53,6 +53,7 @@ export default function POSCart({
 
   const [editingPriceId, setEditingPriceId] = useState(null);
   const [priceDraft, setPriceDraft] = useState('');
+  const [previewImage, setPreviewImage] = useState(null); // { src, name } for expanded view
 
   const getLineTotal = (item) => (
     item.custom_subtotal != null
@@ -355,9 +356,30 @@ export default function POSCart({
               if (activeTab === 'sell') {
                 return (
                   <div key={item.id} className="cart-item-row animate-fade">
+                    {item.image_url ? (
+                      <button
+                        type="button"
+                        className="cart-item-thumb"
+                        onClick={() => setPreviewImage({ src: item.image_url, name: item.name })}
+                        title="Tap to enlarge"
+                        style={{ padding: 0, border: '1px solid var(--border-color)', borderRadius: '8px', overflow: 'hidden', width: '42px', height: '42px', flexShrink: 0, cursor: 'zoom-in', background: 'none' }}
+                      >
+                        <img src={item.image_url} alt={item.name} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                      </button>
+                    ) : (
+                      <div
+                        aria-hidden
+                        style={{ width: '42px', height: '42px', flexShrink: 0, borderRadius: '8px', border: '1px dashed var(--border-color)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-dim)' }}
+                      >
+                        <ShoppingBag size={16} />
+                      </div>
+                    )}
                     <div className="cart-item-meta">
                       <div className="cart-item-name" title={item.name}>{item.name}</div>
                       <div className="cart-item-sku mono">{item.sku}</div>
+                      {item.size && String(item.size).trim() && String(item.size).trim() !== '—' && (
+                        <span className="cart-item-size-pill">Size: {item.size}</span>
+                      )}
                       {isDiscounted(item) && (
                         <span className="discount-sale-badge cart-discount-badge">
                           <Tag size={10} /> Below catalog price
@@ -881,6 +903,37 @@ export default function POSCart({
               >
                 Done
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Expanded product image viewer */}
+      {previewImage && (
+        <div
+          className="image-preview-overlay"
+          onClick={() => setPreviewImage(null)}
+          style={{ position: 'fixed', inset: 0, zIndex: 2000, background: 'rgba(0,0,0,0.8)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px', cursor: 'zoom-out' }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{ position: 'relative', maxWidth: '90vw', maxHeight: '90vh', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px', cursor: 'default' }}
+          >
+            <button
+              type="button"
+              onClick={() => setPreviewImage(null)}
+              title="Close"
+              style={{ position: 'absolute', top: '-10px', right: '-10px', width: '34px', height: '34px', borderRadius: '50%', border: 'none', background: '#fff', color: '#000', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', boxShadow: '0 2px 8px rgba(0,0,0,0.4)' }}
+            >
+              <X size={18} />
+            </button>
+            <img
+              src={previewImage.src}
+              alt={previewImage.name}
+              style={{ maxWidth: '90vw', maxHeight: '78vh', objectFit: 'contain', borderRadius: '12px', boxShadow: '0 8px 40px rgba(0,0,0,0.5)', background: '#fff' }}
+            />
+            <div style={{ color: '#fff', fontSize: '15px', fontWeight: 600, textAlign: 'center' }}>
+              {previewImage.name}
             </div>
           </div>
         </div>

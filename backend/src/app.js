@@ -45,11 +45,12 @@ app.use(morgan(process.env.NODE_ENV === 'production' ? 'combined' : 'dev'));
 
 // ── Body parsing ──────────────────────────────────────────────
 app.use(express.json({
+  limit: '6mb', // product images are sent inline as data URLs
   verify: (req, _res, buf) => {
     req.rawBody = buf;
   },
 }));
-app.use(express.urlencoded({ extended: true }));
+app.use(express.urlencoded({ extended: true, limit: '6mb' }));
 
 // ── Health check (before rate limiter when API_BASE is empty) ─
 const healthHandler = async (_req, res) => {

@@ -84,6 +84,7 @@ CREATE TABLE IF NOT EXISTS products (
   qr_code             VARCHAR(255),
   qr_printed_at       TIMESTAMPTZ,
   description         TEXT,
+  image_url           TEXT,
   is_active           BOOLEAN         NOT NULL DEFAULT TRUE,
   created_by          INT             REFERENCES users(id) ON DELETE SET NULL,
   created_at          TIMESTAMPTZ     NOT NULL DEFAULT NOW(),

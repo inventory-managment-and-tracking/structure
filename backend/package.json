@@ -10,6 +10,7 @@
     "db:seed": "psql -U postgres -d clothtrack -f src/db/seed.sql",
     "db:migrate-roles": "node src/db/run-migrate-roles.js",
     "db:migrate-discount": "node src/db/run-migrate-discount.js",
+    "db:migrate-product-image": "node src/db/run-migrate-product-image.js",
     "db:setup-vercel": "node scripts/setup-vercel-db.js"
   },
   "engines": {

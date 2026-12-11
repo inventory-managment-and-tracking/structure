@@ -1057,6 +1057,19 @@
   text-overflow: ellipsis;
 }
 
+.cart-item-size-pill {
+  display: inline-flex;
+  align-items: center;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 4px;
+  background: rgba(79, 70, 229, 0.1);
+  color: var(--primary-color, #4f46e5);
+  width: fit-content;
+  margin-top: 2px;
+}
+
 .cart-discount-badge {
   display: inline-flex;
   align-items: center;
