@@ -884,6 +884,36 @@ ${labelsHtml}
     }
   };
 
+  // ── Shared modal close helpers ─────────────────────────────────
+  const closeAddModal = () => { setShowAddModal(false); setAddError(''); };
+  const closeEditModal = () => { setShowEditModal(false); setEditProduct(null); setEditError(''); };
+  const closeDeleteModal = () => { setShowDeleteModal(false); setDeleteError(''); };
+  const closeAdjustModal = () => { setShowAdjustModal(false); };
+  const closeQrModal = () => { setShowQrModal(false); };
+
+  // Close an overlay only when the click lands on the backdrop itself,
+  // not on the modal card inside it. Used for outside-click dismissal.
+  const handleOverlayMouseDown = (closeFn) => (e) => {
+    if (e.target === e.currentTarget) closeFn();
+  };
+
+  // Esc closes the top-most open modal (phones ignore this; they use
+  // outside-tap, which works through the same overlay handlers).
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (e.key !== 'Escape') return;
+      if (previewImage) { setPreviewImage(null); return; }
+      if (cameraOpen) { closeCamera(); return; }
+      if (showQrModal) { closeQrModal(); return; }
+      if (showAdjustModal) { closeAdjustModal(); return; }
+      if (showDeleteModal) { closeDeleteModal(); return; }
+      if (showEditModal) { closeEditModal(); return; }
+      if (showAddModal) { closeAddModal(); return; }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [previewImage, cameraOpen, showQrModal, showAdjustModal, showDeleteModal, showEditModal, showAddModal]);
+
   const isRestricted = userRole === 'sales';
   const isOwner = userRole === 'owner';
 
@@ -1229,11 +1259,11 @@ ${labelsHtml}
 
       {/* 1. Modal: Add Product */}
       {showAddModal && createPortal(
-        <div className="modal-overlay">
+        <div className="modal-overlay" onMouseDown={handleOverlayMouseDown(closeAddModal)}>
           <div className="modal-content bg-glass">
             <div className="modal-header">
               <h3 style={{ fontSize: '18px' }}>Register New Product</h3>
-              <button onClick={() => { setShowAddModal(false); setAddError(''); }} className="modal-close-btn"><X size={18} /></button>
+              <button onClick={closeAddModal} className="modal-close-btn"><X size={18} /></button>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
 
@@ -1405,7 +1435,7 @@ ${labelsHtml}
 
       {/* Camera capture modal — live preview + take picture */}
       {cameraOpen && createPortal(
-        <div className="modal-overlay" style={{ zIndex: 1100 }}>
+        <div className="modal-overlay" style={{ zIndex: 1400 }} onMouseDown={handleOverlayMouseDown(closeCamera)}>
           <div className="modal-content bg-glass" style={{ maxWidth: '520px' }}>
             <div className="modal-header">
               <h3 style={{ fontSize: '18px' }}>Take Product Photo</h3>
@@ -1465,11 +1495,11 @@ ${labelsHtml}
 
       {/* 1b. Modal: Edit Product (owner only) */}
       {showEditModal && editProduct && createPortal(
-        <div className="modal-overlay">
+        <div className="modal-overlay" onMouseDown={handleOverlayMouseDown(closeEditModal)}>
           <div className="modal-content bg-glass">
             <div className="modal-header">
               <h3 style={{ fontSize: '18px' }}>Edit Product</h3>
-              <button onClick={() => { setShowEditModal(false); setEditProduct(null); setEditError(''); }} className="modal-close-btn"><X size={18} /></button>
+              <button onClick={closeEditModal} className="modal-close-btn"><X size={18} /></button>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
               <div className="form-grid-2">
@@ -1613,11 +1643,11 @@ ${labelsHtml}
 
       {/* 1c. Modal: Delete Product (owner only) */}
       {showDeleteModal && activeProduct && createPortal(
-        <div className="modal-overlay">
+        <div className="modal-overlay" onMouseDown={handleOverlayMouseDown(closeDeleteModal)}>
           <div className="modal-content bg-glass delete-product-modal">
             <div className="modal-header">
               <h3 style={{ fontSize: '18px' }}>Remove Product</h3>
-              <button onClick={() => { setShowDeleteModal(false); setDeleteError(''); }} className="modal-close-btn"><X size={18} /></button>
+              <button onClick={closeDeleteModal} className="modal-close-btn"><X size={18} /></button>
             </div>
 
             {activeProduct.quantity === 0 ? (
@@ -1715,11 +1745,11 @@ ${labelsHtml}
 
       {/* 2. Modal: Manual Stock Adjustment */}
       {showAdjustModal && activeProduct && createPortal(
-        <div className="modal-overlay">
+        <div className="modal-overlay" onMouseDown={handleOverlayMouseDown(closeAdjustModal)}>
           <div className="modal-content bg-glass">
             <div className="modal-header">
               <h3 style={{ fontSize: '18px' }}>Adjust Stock levels</h3>
-              <button onClick={() => setShowAdjustModal(false)} className="modal-close-btn"><X size={18} /></button>
+              <button onClick={closeAdjustModal} className="modal-close-btn"><X size={18} /></button>
             </div>
             <p style={{ fontSize: '13px', color: 'var(--text-muted)', marginBottom: '16px' }}>
               Modifying quantity of <strong>{activeProduct.name}</strong> (SKU: {activeProduct.sku})
@@ -1766,11 +1796,11 @@ ${labelsHtml}
 
       {/* 3. Modal: QR Preview */}
       {showQrModal && activeProduct && generatedQr && createPortal(
-        <div className="modal-overlay">
+        <div className="modal-overlay" onMouseDown={handleOverlayMouseDown(closeQrModal)}>
           <div className="modal-content bg-glass" style={{ maxWidth: '400px', textAlign: 'center' }}>
             <div className="modal-header">
               <h3 style={{ fontSize: '18px' }}>Product QR Label</h3>
-              <button onClick={() => setShowQrModal(false)} className="modal-close-btn"><X size={18} /></button>
+              <button onClick={closeQrModal} className="modal-close-btn"><X size={18} /></button>
             </div>
             
             <div className="qr-preview-wrapper animate-fade" style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: '14px', padding: '12px 14px', border: '1px dashed var(--border-color)', borderRadius: '10px', background: '#ffffff', color: '#000000', margin: '16px auto', maxWidth: '320px' }}>

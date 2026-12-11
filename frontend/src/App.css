@@ -2129,8 +2129,10 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 1050;
-  padding: 20px;
+  /* Above the mobile header (1100) and the slide-in sidebar (1200) so the
+     backdrop covers them instead of the nav overlapping the modal. */
+  z-index: 1300;
+  padding: 24px;
   backdrop-filter: blur(8px);
   overflow-y: auto;
 }
@@ -2433,6 +2435,28 @@
 }
 
 @media (max-width: 767px) {
+  /* Modals: anchor to the top with a safe gap so the title/close are never
+     hidden, let the card scroll inside the viewport on small screens. */
+  .modal-overlay {
+    align-items: flex-start;
+    padding: 16px 14px;
+    padding-top: max(16px, env(safe-area-inset-top));
+    padding-bottom: max(16px, env(safe-area-inset-bottom));
+  }
+
+  .modal-content {
+    margin: 0 auto;
+    padding: 20px;
+    max-width: 100%;
+    max-height: calc(100dvh - 32px);
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .modal-header {
+    margin-bottom: 18px;
+  }
+
   .charts-grid {
     grid-template-columns: 1fr;
   }
