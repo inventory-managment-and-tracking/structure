@@ -69,12 +69,23 @@ export default function ProductList({ token, userRole, addToCart }) {
     { eu: '46',   cm: '29.3' }, { eu: '46.5', cm: '29.7' },
     { eu: '47',   cm: '30.0' }
   ];
+  // Colors are limited to a single option, max 10 characters, so they print
+  // cleanly on the thermal label.
   const MEN_COLORS = [
-    'Black', 'White', 'Navy Blue', 'Charcoal Gray', 'Light Gray',
-    'Olive Green', 'Khaki / Beige', 'Burgundy', 'Brown', 'Camel',
-    'Royal Blue', 'Sky Blue', 'Forest Green', 'Mustard Yellow',
-    'Red', 'Off-White / Cream', 'Teal', 'Maroon', 'Dark Green', 'Coral'
+    'Black', 'White', 'Navy Blue', 'Charcoal', 'Light Gray',
+    'Olive', 'Khaki', 'Burgundy', 'Brown', 'Camel',
+    'Royal Blue', 'Sky Blue', 'Forest', 'Mustard',
+    'Red', 'Cream', 'Teal', 'Maroon', 'Dark Green', 'Coral'
   ];
+
+  // Normalize a color: if two options are given with "/", keep the first, then
+  // trim to a hard max of 10 characters.
+  const COLOR_MAX = 10;
+  const sanitizeColor = (value) => {
+    if (!value) return '';
+    const first = String(value).split('/')[0];
+    return first.trim().slice(0, COLOR_MAX);
+  };
 
   // Returns 'shoes' | 'none' | 'clothing' based on selected category
   const getSizeType = (categoryRef) => {
@@ -272,7 +283,7 @@ export default function ProductList({ token, userRole, addToCart }) {
         saveSupplierToHistory(name);
       }
       if (newProduct.size) body.size = newProduct.size.trim();
-      if (newProduct.color) body.color = newProduct.color.trim();
+      if (newProduct.color) body.color = sanitizeColor(newProduct.color);
       body.quantity = newProduct.quantity ? parseInt(newProduct.quantity, 10) : 0;
       body.low_stock_threshold = newProduct.low_stock_threshold ? parseInt(newProduct.low_stock_threshold, 10) : 5;
       if (newProduct.sku) body.sku = newProduct.sku.trim();
@@ -355,7 +366,7 @@ export default function ProductList({ token, userRole, addToCart }) {
         || (!product.supplier_id ? getSupplierHistory()[0] : '')
         || '',
       size: product.size || '',
-      color: product.color || '',
+      color: sanitizeColor(product.color),
       low_stock_threshold: product.low_stock_threshold != null ? String(product.low_stock_threshold) : '5',
       description: product.description || '',
       sku: product.sku,
@@ -378,7 +389,7 @@ export default function ProductList({ token, userRole, addToCart }) {
       saveSupplierToHistory(name);
     }
     if (form.size) body.size = form.size.trim();
-    if (form.color) body.color = form.color.trim();
+    if (form.color) body.color = sanitizeColor(form.color);
     if (includeQuantity) {
       body.quantity = form.quantity ? parseInt(form.quantity, 10) : 0;
     }
@@ -1127,13 +1138,14 @@ ${labelsHtml}
 
                 {/* Color — datalist with common men's colors, free-type allowed */}
                 <div className="form-group">
-                  <label className="form-label">Color</label>
+                  <label className="form-label">Color <span style={{ fontSize: '11px', fontWeight: 400, color: 'var(--text-dim)' }}>(max 10 chars)</span></label>
                   <input
                     type="text"
                     list="men-colors-list"
+                    maxLength={COLOR_MAX}
                     placeholder="e.g. Navy Blue (or type custom)"
                     value={newProduct.color}
-                    onChange={(e) => setNewProduct({ ...newProduct, color: e.target.value })}
+                    onChange={(e) => setNewProduct({ ...newProduct, color: sanitizeColor(e.target.value) })}
                     autoComplete="off"
                   />
                   <datalist id="men-colors-list">
@@ -1291,12 +1303,13 @@ ${labelsHtml}
                   )}
                 </div>
                 <div className="form-group">
-                  <label className="form-label">Color</label>
+                  <label className="form-label">Color <span style={{ fontSize: '11px', fontWeight: 400, color: 'var(--text-dim)' }}>(max 10 chars)</span></label>
                   <input
                     type="text"
                     list="men-colors-edit"
+                    maxLength={COLOR_MAX}
                     value={editProduct.color}
-                    onChange={(e) => setEditProduct({ ...editProduct, color: e.target.value })}
+                    onChange={(e) => setEditProduct({ ...editProduct, color: sanitizeColor(e.target.value) })}
                     autoComplete="off"
                   />
                   <datalist id="men-colors-edit">

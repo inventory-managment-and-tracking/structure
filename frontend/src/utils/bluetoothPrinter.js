@@ -259,14 +259,17 @@ function drawLines(ctx, lines, x, startY, gap) {
     } else {
       boldText(ctx, l.text, x, y);
     }
-    y += l.size + gap;
+    y += l.size + (l.gap != null ? l.gap : gap);
   }
   if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
   return y;
 }
 
 function blockHeight(lines, gap) {
-  return lines.reduce((h, l) => h + l.size, 0) + (lines.length > 1 ? gap * (lines.length - 1) : 0);
+  return lines.reduce(
+    (h, l, i) => h + l.size + (i < lines.length - 1 ? (l.gap != null ? l.gap : gap) : 0),
+    0
+  );
 }
 
 function drawQrCell(ctx, cellX, cellW, { sku, sizeText, colorText, name, qrImg }) {
@@ -301,8 +304,15 @@ function drawQrCell(ctx, cellX, cellW, { sku, sizeText, colorText, name, qrImg }
   const rMaxW = cellX + cellW - pad - rX;
   const rightGap = 13; // extra breathing room between SKU and size
   const rightLines = [];
-  rightLines.push(...fitField(ctx, sku, 900, 19, 12, rMaxW, 1, 3));
-  if (sizeText) rightLines.push(...fitField(ctx, sizeText, 900, 24, 13, rMaxW, 1, 2));
+  // SKU and size print thinner (lighter weight + single-pass draw). The SKU is
+  // allowed to shrink further and wrap onto a 2nd line so longer / growing SKU
+  // numbers stay inside the cell instead of overflowing or being cut off.
+  const skuLines = fitField(ctx, sku, 500, 19, 9, rMaxW, 2, 2).map((l) => ({ ...l, light: true }));
+  // Keep the two halves of a wrapped SKU tight together (small gap), so only the
+  // separation before SIZE uses the larger rightGap.
+  for (let i = 0; i < skuLines.length - 1; i++) skuLines[i].gap = 2;
+  rightLines.push(...skuLines);
+  if (sizeText) rightLines.push(...fitField(ctx, sizeText, 500, 24, 13, rMaxW, 1, 2).map((l) => ({ ...l, light: true })));
   const rightH = blockHeight(rightLines, rightGap);
   drawLines(ctx, rightLines, rX, qrY + Math.max(0, (qrSize - rightH) / 2), rightGap);
 
@@ -312,7 +322,14 @@ function drawQrCell(ctx, cellX, cellW, { sku, sizeText, colorText, name, qrImg }
   const bottomLines = [];
   // Name and color print thinner: lighter weight + single-pass draw (light:true).
   if (name) bottomLines.push(...fitField(ctx, name, 500, 23, 13, bMaxW, 2, 4).map((l) => ({ ...l, light: true })));
-  if (colorText) bottomLines.push(...fitField(ctx, colorText, 500, 19, 11, bMaxW, 1, 4).map((l) => ({ ...l, light: true })));
+  // Long color names (e.g. "OFF-WHITE / CREAM") shrink further and wrap onto a
+  // 2nd line instead of being cut off; letter-spacing stays visible.
+  if (colorText) {
+    const colorLines = fitField(ctx, colorText, 500, 19, 9, bMaxW, 2, 3).map((l) => ({ ...l, light: true }));
+    // Keep a wrapped color name tight together.
+    for (let i = 0; i < colorLines.length - 1; i++) colorLines[i].gap = 2;
+    bottomLines.push(...colorLines);
+  }
   drawLines(ctx, bottomLines, qrX, qrY + qrSize + 6, gap);
 }
 
