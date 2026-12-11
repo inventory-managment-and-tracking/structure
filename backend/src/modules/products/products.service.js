@@ -298,7 +298,7 @@ async function transferStockToNewProduct(oldProduct, replacementName, userId, cl
     throw err;
   }
 
-  const sku = await generateSKU();
+  const sku = await generateSKU(client);
   const qty = oldProduct.quantity;
 
   const { rows: newRows } = await client.query(

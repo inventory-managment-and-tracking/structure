@@ -530,7 +530,7 @@ export default function App() {
                       <Search size={16} className="sku-search-icon" />
                       <input 
                         type="text" 
-                        placeholder={posMode === 'refund' ? 'e.g. CLT-20260601-1234 (item to return)' : 'e.g. CLT-20260601-1234'}
+                        placeholder={posMode === 'refund' ? 'e.g. CLT-12 (item to return)' : 'e.g. CLT-12'}
                         value={skuSearchVal}
                         onChange={(e) => setSkuSearchVal(e.target.value)}
                         className="sku-search-input"

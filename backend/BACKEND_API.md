@@ -15,7 +15,7 @@ Documentation for frontend developers. This backend powers the **ClothTrack** cl
 | Role-based access | Done | `owner`, `cashier`, `sales` |
 | Users (staff) CRUD | Done | Owner manages accounts |
 | Categories & suppliers | Done | Full CRUD |
-| Products + SKU auto-generate | Done | Format: `CLT-YYYYMMDD-0001` |
+| Products + SKU auto-generate | Done | Format: `CLT-N` (e.g. `CLT-1`); reuses freed numbers |
 | QR scan lookup by SKU | Done | `GET /api/products/sku/:sku` |
 | Stock movements (audit log) | Done | Read-only API |
 | Sales (POS checkout) | Done | Atomic transaction + stock update |
@@ -349,7 +349,7 @@ Legend:
 }
 ```
 
-- `sku` is auto-generated if omitted (`CLT-YYYYMMDD-0001`).
+- `sku` is auto-generated if omitted — short sequential format `CLT-N` (e.g. `CLT-1`, `CLT-2`). The smallest unused number is picked, so a number freed by a deleted product is reused.
 - Initial `quantity` creates a `stock_in` movement automatically.
 
 **PATCH `/api/products/:id` — body (all fields optional):**
@@ -607,7 +607,7 @@ Response:
             "items": [
               {
                 "product_name": "Men Blue Denim Jacket",
-                "product_sku": "CLT-20260601-0001",
+                "product_sku": "CLT-1",
                 "quantity": 2,
                 "unit_price": "850.00",
                 "subtotal": "1700.00"

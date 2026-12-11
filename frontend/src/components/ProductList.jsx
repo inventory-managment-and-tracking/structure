@@ -1130,7 +1130,7 @@ ${labelsHtml}
               {/* SKU */}
               <div className="form-group">
                 <label className="form-label">SKU (Leave blank to auto-generate)</label>
-                <input type="text" placeholder="e.g. CLT-20250601-0001"
+                <input type="text" placeholder="e.g. CLT-12"
                   value={newProduct.sku}
                   onChange={(e) => setNewProduct({ ...newProduct, sku: e.target.value })} />
               </div>
