@@ -281,20 +281,23 @@ function drawQrCell(ctx, cellX, cellW, { sku, sizeText, colorText, name, qrImg }
 
   const gap = 3;
 
-  // Right of the QR, vertically centred on it: SKU (top, large, spaced) then SIZE.
+  // Right of the QR, vertically centred on it: SKU (top, large, spaced) with a
+  // clear gap before SIZE below it.
   const rX = qrX + qrSize + 7;
   const rMaxW = cellX + cellW - pad - rX;
+  const rightGap = 12; // extra breathing room between SKU and size
   const rightLines = [];
   rightLines.push(...fitField(ctx, sku, 900, 19, 12, rMaxW, 1, 2));
-  if (sizeText) rightLines.push(...fitField(ctx, sizeText, 900, 17, 10, rMaxW, 1, 0));
-  const rightH = blockHeight(rightLines, gap);
-  drawLines(ctx, rightLines, rX, qrY + Math.max(0, (qrSize - rightH) / 2), gap);
+  if (sizeText) rightLines.push(...fitField(ctx, sizeText, 900, 24, 13, rMaxW, 1, 0));
+  const rightH = blockHeight(rightLines, rightGap);
+  drawLines(ctx, rightLines, rX, qrY + Math.max(0, (qrSize - rightH) / 2), rightGap);
 
-  // Under the QR (full cell width): product name then color, both letter-spaced.
+  // Under the QR (aligned to its left edge): product name then color, with
+  // doubled letter-spacing for legibility.
   const bMaxW = cellW - pad * 2;
   const bottomLines = [];
-  if (name) bottomLines.push(...fitField(ctx, name, 900, 18, 11, bMaxW, 2, 1));
-  if (colorText) bottomLines.push(...fitField(ctx, colorText, 900, 14, 9, bMaxW, 1, 1));
+  if (name) bottomLines.push(...fitField(ctx, name, 900, 23, 13, bMaxW, 2, 3));
+  if (colorText) bottomLines.push(...fitField(ctx, colorText, 900, 19, 11, bMaxW, 1, 3));
   drawLines(ctx, bottomLines, qrX, qrY + qrSize + 6, gap);
 }
 

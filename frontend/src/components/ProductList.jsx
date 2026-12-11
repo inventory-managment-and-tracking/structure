@@ -699,11 +699,11 @@ export default function ProductList({ token, userRole, addToCart }) {
       white-space: nowrap;
     }
     .meta-size {
-      font-size: 11px;
+      font-size: 14px;
       font-weight: 900;
       color: #000000;
       line-height: 1.15;
-      margin-top: 0.4mm;
+      margin-top: 1.6mm;
       white-space: nowrap;
     }
     .bottom-col {
@@ -712,10 +712,10 @@ export default function ProductList({ token, userRole, addToCart }) {
       overflow: hidden;
     }
     .prod-name {
-      font-size: 11px;
+      font-size: 14px;
       font-weight: 900;
       color: #000000;
-      letter-spacing: 0.5px;
+      letter-spacing: 1.5px;
       line-height: 1.12;
       overflow: hidden;
       display: -webkit-box;
@@ -724,10 +724,10 @@ export default function ProductList({ token, userRole, addToCart }) {
       word-break: break-word;
     }
     .meta-color {
-      font-size: 9px;
+      font-size: 12px;
       font-weight: 900;
       color: #000000;
-      letter-spacing: 0.5px;
+      letter-spacing: 1.5px;
       line-height: 1.12;
       margin-top: 0.4mm;
       white-space: nowrap;
@@ -1498,7 +1498,7 @@ ${labelsHtml}
                   const sizeText = clean(activeProduct.size);
                   const colorText = clean(activeProduct.color);
                   return (
-                    <div key={cell} style={{ flex: 1, minWidth: 0, padding: '0 8px', borderRight: cell === 0 ? '1px dashed #cccccc' : 'none' }}>
+                    <div key={cell} style={{ flex: 1, minWidth: 0, padding: '0 8px', borderRight: cell === 0 ? '1px dashed #cccccc' : 'none', textAlign: 'left' }}>
                       <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '7px' }}>
                         <div style={{ width: '62px', height: '62px', flexShrink: 0 }}>
                           <img src={generatedQr} alt={`QR Code for ${activeProduct.sku}`} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
@@ -1506,16 +1506,16 @@ ${labelsHtml}
                         <div style={{ textAlign: 'left', overflow: 'hidden', minWidth: 0 }}>
                           <div style={{ fontSize: '13px', fontWeight: '900', color: '#000000', letterSpacing: '1.5px', lineHeight: '1.2', whiteSpace: 'nowrap' }}>{activeProduct.sku}</div>
                           {sizeText && (
-                            <div style={{ fontSize: '11px', fontWeight: '900', color: '#000000', lineHeight: '1.2', marginTop: '1px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{sizeText}</div>
+                            <div style={{ fontSize: '14px', fontWeight: '900', color: '#000000', lineHeight: '1.2', marginTop: '7px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{sizeText}</div>
                           )}
                         </div>
                       </div>
                       <div style={{ marginTop: '4px', overflow: 'hidden' }}>
                         {activeProduct.name && (
-                          <div style={{ fontSize: '11px', fontWeight: '900', color: '#000000', letterSpacing: '0.5px', lineHeight: '1.15', wordBreak: 'break-word' }}>{activeProduct.name}</div>
+                          <div style={{ fontSize: '14px', fontWeight: '900', color: '#000000', letterSpacing: '1.5px', lineHeight: '1.15', wordBreak: 'break-word' }}>{activeProduct.name}</div>
                         )}
                         {colorText && (
-                          <div style={{ fontSize: '9px', fontWeight: '900', color: '#000000', letterSpacing: '0.5px', lineHeight: '1.15', marginTop: '1px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{colorText}</div>
+                          <div style={{ fontSize: '12px', fontWeight: '900', color: '#000000', letterSpacing: '1.5px', lineHeight: '1.15', marginTop: '1px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{colorText}</div>
                         )}
                       </div>
                     </div>
